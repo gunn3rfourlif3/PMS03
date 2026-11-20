@@ -14,9 +14,9 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { RefreshCw } from 'lucide-react';
+import { Check, RefreshCw } from 'lucide-react';
 import { api, auth } from '@/lib/api';
-import { Button, EmptyState } from '@/components/ui';
+import { Button, EmptyState, Modal } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
 import { useDeployment } from '@/components/deployment-provider';
 import RecordPaymentModal from '@/components/record-payment';
@@ -47,6 +47,11 @@ export default function Dashboard() {
   const [portfolio, setPortfolio] = useState<any>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // A bill run is queued, then generated in the background: `run` follows it
+  // from the click to the last invoice so the button never looks idle while
+  // hundreds of invoices are being written and emailed.
+  const [confirmRun, setConfirmRun] = useState(false);
+  const [run, setRun] = useState<null | { period: string; done: number; total: number; amount: number; state: 'running' | 'done' | 'slow' }>(null);
 
   const load = useCallback(async () => {
     setErr('');
@@ -72,10 +77,47 @@ export default function Dashboard() {
     void load();
   }, [router, load]);
 
+  // Leases that a run would bill: the active ones on the rent roll.
+  const expected = rentRoll.length;
+  const billedCount = Number(collection?.invoices ?? 0);
+  const remaining = Math.max(0, expected - billedCount);
+  const running = run?.state === 'running' && run.period === period;
+  const fullyBilled = expected > 0 && remaining === 0;
+
   const runBilling = async () => {
+    setConfirmRun(false);
     setBusy(true); setErr('');
-    try { await api.runBilling(period, `${period}-07`); setTimeout(() => void load(), 1200); }
-    catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    const target = period;
+    const before = billedCount;
+    try {
+      await api.runBilling(target, `${target}-07`);
+    } catch (e: any) {
+      setErr(e.message); setBusy(false);
+      return;
+    }
+    setRun({ period: target, done: before, total: expected, amount: Number(collection?.billed ?? 0), state: 'running' });
+    // Poll until every lease has an invoice, or the count stops moving (some
+    // leases can be skipped), or three minutes pass — then say which.
+    let last = -1, still = 0;
+    for (let i = 0; i < 120; i += 1) {
+      await new Promise((r) => setTimeout(r, 1500));
+      let c: any;
+      try { c = await api.collection(target); } catch { continue; }
+      const done = Number(c.invoices ?? 0);
+      const amount = Number(c.billed ?? 0);
+      setRun((r) => (r && r.period === target ? { ...r, done, amount } : r));
+      still = done === last ? still + 1 : 0;
+      last = done;
+      if (done >= expected || (done > before && still >= 6)) {
+        setRun((r) => (r && r.period === target ? { ...r, done, amount, state: 'done' } : r));
+        setBusy(false);
+        void load();
+        return;
+      }
+    }
+    setRun((r) => (r && r.period === target ? { ...r, state: 'slow' } : r));
+    setBusy(false);
+    void load();
   };
 
   if (!ready) return null;
@@ -100,6 +142,13 @@ export default function Dashboard() {
     return new Date(Date.UTC(y, m - 1, 1))
       .toLocaleDateString(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
   })();
+  // Any period, as a month in the reader's locale (the run banner can outlive a
+  // change to the period field).
+  const monthOf = (p: string) => {
+    const [y, m] = p.split('-').map(Number);
+    if (!y || !m) return p;
+    return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  };
   const hour = new Date().getHours();
   const greeting = t(hour < 12 ? 'dashboard.greetingMorning'
     : hour < 18 ? 'dashboard.greetingAfternoon'
@@ -138,13 +187,75 @@ export default function Dashboard() {
           <Button variant="ghost" onClick={() => void load()} aria-label={t('dashboard.refresh')}>
             <RefreshCw size={15} />
           </Button>
-          <Button variant="primary" onClick={() => void runBilling()} disabled={busy}>
-            {t('dashboard.runBilling')}
+          <Button
+            variant="primary"
+            onClick={() => setConfirmRun(true)}
+            loading={running || busy}
+            disabled={busy || running || fullyBilled || expected === 0 || !collection}
+            title={fullyBilled ? t('dashboard.billing.billedTitle', { month: periodLabel }) : undefined}
+          >
+            {running
+              ? t('dashboard.billing.runningShort')
+              : fullyBilled
+                ? <><Check size={15} /> {t('dashboard.billing.billed')}</>
+                : billedCount > 0
+                  ? t('dashboard.billing.remaining', { count: remaining })
+                  : t('dashboard.runBilling')}
           </Button>
         </div>
       </div>
 
       {err && <div className="mb-3.5 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err}</div>}
+
+      {run && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-3.5 rounded-xl border border-line px-4 py-3 text-sm"
+          style={{ background: 'color-mix(in srgb, var(--brand) 8%, transparent)' }}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-ink">
+              {run.state === 'running'
+                ? t('dashboard.billing.running', { month: monthOf(run.period), done: run.done, total: run.total })
+                : run.state === 'done'
+                  ? t('dashboard.billing.done', { month: monthOf(run.period), count: run.done, amount: money(run.amount) })
+                  : t('dashboard.billing.slow')}
+            </span>
+            {run.state !== 'running' && (
+              <button type="button" className="text-xs text-muted hover:text-ink" onClick={() => setRun(null)}>{t('dashboard.billing.dismiss')}</button>
+            )}
+          </div>
+          {run.state === 'running' && (
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: 'color-mix(in srgb, var(--ink) 10%, transparent)' }}>
+              <div
+                className="h-full rounded-full bg-brand transition-[width] duration-500"
+                style={{ width: `${run.total ? Math.min(100, Math.round((run.done / run.total) * 100)) : 0}%` }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      <Modal
+        open={confirmRun}
+        onClose={() => setConfirmRun(false)}
+        title={t('dashboard.billing.confirmTitle', { month: periodLabel })}
+        size="sm"
+        footer={<>
+          <Button variant="ghost" onClick={() => setConfirmRun(false)}>{t('common.cancel')}</Button>
+          <Button onClick={() => void runBilling()}>{t('dashboard.billing.confirm', { count: remaining })}</Button>
+        </>}
+      >
+        <p className="text-sm text-muted">
+          {billedCount > 0
+            ? t('dashboard.billing.confirmPartial', { done: billedCount, total: expected, month: periodLabel, count: remaining })
+            : t('dashboard.billing.confirmBody', { count: remaining })}
+        </p>
+        {!nearMonth(period) && (
+          <p className="mt-3 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{t('dashboard.billing.farMonth', { month: periodLabel })}</p>
+        )}
+      </Modal>
 
       {/* Four tiles. Sample: 14px gap, 14px below. */}
       <div className="mb-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -337,4 +448,17 @@ function AgeingRows({ arrears }: { arrears: any }) {
       ))}
     </div>
   );
+}
+
+/**
+ * This month or next: the months an agency normally bills. Anything else gets
+ * a warning in the confirmation, because a typo in the period field invoices
+ * and emails every tenant for the wrong month.
+ */
+function nearMonth(period: string): boolean {
+  const [y, m] = period.split('-').map(Number);
+  if (!y || !m) return false;
+  const now = new Date();
+  const diff = (y - now.getFullYear()) * 12 + (m - 1 - now.getMonth());
+  return diff === 0 || diff === 1;
 }

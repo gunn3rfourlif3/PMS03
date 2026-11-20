@@ -244,17 +244,28 @@ async function billrun(browser) {
     return `${AGENCY || 'agency'}: ${leases.length} active leases, R ${expectedRent.toFixed(2)} rent; utilities ${utilitiesOn ? 'billed' : 'not billed'}`;
   });
 
-  const runButton = () => page.getByRole('button', { name: label('dashboard.runBilling') });
-  const clickRun = async () => {
+  const asPattern = (key) => new RegExp('^\\s*' + label(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '\\d+') + '\\s*$');
+  const openDashboard = async () => {
     await page.goto(BASE + '/', { waitUntil: 'load', timeout: 60000 });
     const field = page.getByLabel(label('dashboard.period'));
     await field.waitFor({ state: 'visible', timeout: 20000 });
     await field.fill(period);
     await field.press('Tab');
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+  };
+  const clickRun = async () => {
+    await openDashboard();
+    // The button, then the confirmation it opens: one click emails every tenant.
+    await page.getByRole('button', { name: label('dashboard.runBilling'), exact: true }).click({ timeout: 15000 });
+    const confirm = page.getByRole('button', { name: asPattern('dashboard.billing.confirm') });
+    await confirm.waitFor({ state: 'visible', timeout: 10000 });
     const resp = page.waitForResponse((r) => r.url().includes('/billing/run'), { timeout: 20000 });
-    await runButton().click();
+    await confirm.click();
     const r = await resp;
     if (r.status() >= 400) fail(`the run was refused: ${r.status()} ${(await r.text()).slice(0, 160)}`);
+    // The dashboard follows the run: a progress line must appear.
+    await page.getByRole('status').filter({ hasText: /\d+/ }).first().waitFor({ state: 'visible', timeout: 10000 })
+      .catch(() => fail('no progress shown after confirming the run'));
     return r.status();
   };
 
@@ -328,9 +339,17 @@ async function billrun(browser) {
     return `${emails.length} emails reconcile to R ${sum.toFixed(2)}; ${withUtilities} carry utilities`;
   });
 
-  await step('click Run billing again: nothing is billed twice', async () => {
+  await step('a billed month cannot be run again from the dashboard', async () => {
+    await openDashboard();
+    const billedBtn = page.getByRole('button', { name: label('dashboard.billing.billed') });
+    await billedBtn.waitFor({ state: 'visible', timeout: 15000 }).catch(() => fail('the button does not say the month is billed'));
+    if (await billedBtn.isEnabled()) fail('the button is still clickable on a fully billed month');
+    return 'button reads "Billed" and is disabled';
+  });
+
+  await step('the server refuses to bill twice even if asked directly', async () => {
     const mailsBefore = emails.length;
-    await clickRun();
+    await api('/billing/run', { method: 'POST', body: JSON.stringify({ period, dueDate: `${period}-07` }) });
     await sleep(12000);
     const again = await billed(period);
     const mailsAfter = (await invoiceEmails(period)).length;

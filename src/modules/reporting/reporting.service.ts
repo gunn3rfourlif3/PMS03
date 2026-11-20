@@ -154,19 +154,21 @@ export class ReportingService {
 
   /** Billed vs collected for a 'YYYY-MM' period, with collection rate. */
   async collectionSummary(period: string): Promise<{
-    period: string; billed: number; collected: number; collectionRate: number;
+    period: string; billed: number; collected: number; collectionRate: number; invoices: number;
   }> {
     const rows = await this.tenant.getManager().query(
       `
       SELECT
         (SELECT COALESCE(SUM(total),0) FROM invoices WHERE period = $1) AS billed,
+        (SELECT count(*)::int FROM invoices WHERE period = $1) AS invoices,
         (${COLLECTED_FOR_PERIOD}) AS collected;
       `,
       [period],
     );
     const billed = Number(rows[0]?.billed ?? 0);
     const collected = Number(rows[0]?.collected ?? 0);
-    return { period, billed, collected, collectionRate: collectionRate(billed, collected) };
+    const invoices = Number(rows[0]?.invoices ?? 0);
+    return { period, billed, collected, collectionRate: collectionRate(billed, collected), invoices };
   }
 
   /**

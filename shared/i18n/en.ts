@@ -1763,4 +1763,19 @@ export const en = {
   'documents.type.inspection_report': 'Inspection report',
   'documents.type.proof_of_payment': 'Proof of payment',
   'documents.type.other': 'Other',
+
+  // ── Demo-page strings moved out of components (Mandarin pass) ──
+  'dashboard.billing.confirmTitle': 'Run billing for {month}?',
+  'dashboard.billing.confirmBody': '{count} leases will be invoiced and each tenant emailed. This cannot be undone.',
+  'dashboard.billing.confirmPartial': '{done} of {total} leases are already billed for {month}. The remaining {count} will be invoiced and emailed. Nothing is billed twice.',
+  'dashboard.billing.farMonth': '{month} is not this month or next. Check it is the month you mean.',
+  'dashboard.billing.confirm': 'Bill {count} leases',
+  'dashboard.billing.runningShort': 'Billing…',
+  'dashboard.billing.running': 'Billing {month}: {done} of {total} invoices',
+  'dashboard.billing.done': '{month} billed: {count} invoices, {amount}. Tenants have been emailed.',
+  'dashboard.billing.slow': 'Billing is still running in the background. Refresh in a minute to see the totals.',
+  'dashboard.billing.billed': 'Billed',
+  'dashboard.billing.billedTitle': 'Every active lease is billed for {month}',
+  'dashboard.billing.remaining': 'Bill {count} remaining',
+  'dashboard.billing.dismiss': 'Dismiss',
 } as const;

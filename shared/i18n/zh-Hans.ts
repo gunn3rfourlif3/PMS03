@@ -808,4 +808,20 @@ export const zhHans: Catalogue = {
   'documents.type.inspection_report': '检查报告',
   'documents.type.proof_of_payment': '付款凭证',
   'documents.type.other': '其他',
+
+  // ── Demo pages: Settings, Billing, Owners, Bank statement, Payments, Reports,
+  //    Import lease, Portfolio map, login. Same caveat as the header: unreviewed.
+  'dashboard.billing.confirmTitle': '确认运行 {month} 的账单？',
+  'dashboard.billing.confirmBody': '将为 {count} 份租约开具发票，并向每位租户发送电子邮件。此操作无法撤销。',
+  'dashboard.billing.confirmPartial': '{month} 的 {total} 份租约中已有 {done} 份开具发票。其余 {count} 份将开具发票并发送邮件。不会重复计费。',
+  'dashboard.billing.farMonth': '{month} 不是本月或下月。请确认这是您要计费的月份。',
+  'dashboard.billing.confirm': '为 {count} 份租约开具发票',
+  'dashboard.billing.runningShort': '正在计费…',
+  'dashboard.billing.running': '正在为 {month} 计费：已完成 {done} / {total} 张发票',
+  'dashboard.billing.done': '{month} 已计费：共 {count} 张发票，{amount}。已向租户发送邮件。',
+  'dashboard.billing.slow': '计费仍在后台运行。请一分钟后刷新以查看总额。',
+  'dashboard.billing.billed': '已计费',
+  'dashboard.billing.billedTitle': '{month} 的所有生效租约均已计费',
+  'dashboard.billing.remaining': '为剩余 {count} 份计费',
+  'dashboard.billing.dismiss': '关闭',
 };

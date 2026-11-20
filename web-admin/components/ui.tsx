@@ -17,7 +17,7 @@ export function Button({
   children, variant = 'primary', loading, className, ...rest
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost'; loading?: boolean }) {
   return (
-    <button className={cn('btn', variant === 'primary' ? 'btn-primary' : 'btn-ghost', className)} disabled={loading || rest.disabled} {...rest}>
+    <button {...rest} className={cn('btn', variant === 'primary' ? 'btn-primary' : 'btn-ghost', className)} disabled={loading || rest.disabled}>
       {loading && <Loader2 size={16} className="animate-spin" />}
       {children}
     </button>
