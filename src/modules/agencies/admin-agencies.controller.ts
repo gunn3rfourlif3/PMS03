@@ -1,6 +1,9 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, Post, UseGuards,
+  BadRequestException, Body, ConflictException, Controller, Get, Param, ParseUUIDPipe, Post, Put, UseGuards,
 } from '@nestjs/common';
+import { TenantRunner } from '@common/tenancy/tenant-runner.service';
+import { TenantContextService } from '@common/tenancy/tenant-context.service';
+import { defaultStaffLimit, staffLimitFrom } from '@modules/staff/permissions';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { JwtAuthGuard } from '@modules/auth/jwt-auth.guard';
@@ -28,6 +31,8 @@ export class AdminAgenciesController {
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
     private readonly onboarding: OnboardingService,
+    private readonly runner: TenantRunner,
+    private readonly tenant: TenantContextService,
   ) {}
 
   /**
@@ -79,5 +84,50 @@ export class AdminAgenciesController {
     } catch { /* the console's own Start onboarding button covers this */ }
 
     return { vendorId, ...p, onboardingItems: seeded };
+  }
+
+  /**
+   * An agency's user limit: how many staff users (excluding the owner) its
+   * owner may add. Read and written inside that agency's context, so the
+   * vendors row is reachable under RLS. `limit: null` returns the agency to
+   * the deployment default (STAFF_USER_LIMIT_DEFAULT, else 5).
+   */
+  @Get(':vendorId/staff-limit')
+  staffLimit(@Param('vendorId', ParseUUIDPipe) vendorId: string) {
+    return this.runner.runInVendorContext(vendorId, async () => this.readLimit(vendorId));
+  }
+
+  @Put(':vendorId/staff-limit')
+  setStaffLimit(@Param('vendorId', ParseUUIDPipe) vendorId: string, @Body() body: { limit?: number | null }) {
+    const raw = body?.limit;
+    if (raw !== null && raw !== undefined && !(Number.isInteger(raw) && raw >= 0 && raw <= 1000)) {
+      throw new BadRequestException('limit must be a whole number from 0 to 1000, or null for the default');
+    }
+    return this.runner.runInVendorContext(vendorId, async () => {
+      const mgr = this.tenant.getManager();
+      if (raw === null || raw === undefined) {
+        await mgr.query(`UPDATE vendors SET config = COALESCE(config,'{}'::jsonb) #- '{staff,limit}', updated_at = now() WHERE id = $1`, [vendorId]);
+      } else {
+        await mgr.query(
+          `UPDATE vendors SET config = jsonb_set(COALESCE(config,'{}'::jsonb), '{staff}',
+                  COALESCE(config->'staff','{}'::jsonb) || jsonb_build_object('limit', $2::int)), updated_at = now()
+            WHERE id = $1`,
+          [vendorId, raw],
+        );
+      }
+      return this.readLimit(vendorId);
+    });
+  }
+
+  private async readLimit(vendorId: string) {
+    const mgr = this.tenant.getManager();
+    const [v] = await mgr.query('SELECT config FROM vendors WHERE id = $1', [vendorId]);
+    const [{ used }] = await mgr.query(
+      `SELECT count(*)::int AS used FROM memberships
+        WHERE vendor_id = $1 AND role = 'property_manager' AND status <> 'revoked' AND deleted_at IS NULL`,
+      [vendorId],
+    );
+    const custom = (typeof v?.config === 'string' ? JSON.parse(v.config) : v?.config)?.staff?.limit;
+    return { limit: staffLimitFrom(v?.config), used, isDefault: custom === undefined, defaultLimit: defaultStaffLimit() };
   }
 }

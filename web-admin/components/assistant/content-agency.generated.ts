@@ -344,6 +344,20 @@ export const AGENCY_CONTENT: Record<string, AgencyEntryKeys> = {
     ],
     manualSection: "Settings",
   },
+  "/users": {
+    titleKey: 'assistant.staff.users.title',
+    purposeKey: 'assistant.staff.users.purpose',
+    questions: [
+      { qKey: 'assistant.staff.users.q1', aKey: 'assistant.staff.users.a1' },
+      { qKey: 'assistant.staff.users.q2', aKey: 'assistant.staff.users.a2' },
+      { qKey: 'assistant.staff.users.q3', aKey: 'assistant.staff.users.a3' },
+      { qKey: 'assistant.staff.users.q4', aKey: 'assistant.staff.users.a4' },
+      { qKey: 'assistant.staff.users.q5', aKey: 'assistant.staff.users.a5' },
+      { qKey: 'assistant.staff.users.q6', aKey: 'assistant.staff.users.a6' },
+      { qKey: 'assistant.staff.users.q7', aKey: 'assistant.staff.users.a7' },
+    ],
+    manualSection: "Users",
+  },
   "/billing": {
     titleKey: 'assistant.staff.billing.title',
     purposeKey: 'assistant.staff.billing.purpose',

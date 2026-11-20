@@ -573,9 +573,28 @@ Your agency's branding, contact details and lease agreement.
 
 **Does the number of units we manage limit anything?** No. It is shown for your information, and it is what your Locare plan on the Billing screen is worked out from.
 
-**Where do I add staff users?** There is no users section in Settings. Ask your Locare contact to add them to your agency.
+**Where do I add staff users?** On the **Users** screen in the sidebar. Only the agency owner sees it.
 
 **Where do I change the language?** At the bottom of the sidebar, not in Settings.
+
+## Users
+<!-- assistant: /users -->
+
+Who can use your back office, and which areas each person can open. Only the agency owner sees this screen.
+
+**Who can add and remove users?** Only the agency owner. The owner is the admin, always has every area, and is not counted against your user limit.
+
+**How many users can we have?** The number is at the top of the screen, for example 3 of 5. It does not include the owner. To raise it, ask your Locare contact.
+
+**How do I add someone?** Enter their name and email, tick the areas they may use, and select **Add user**. They are emailed straight away and sign in with that address and a one-time code. There is no password.
+
+**What do the areas control?** Each tick opens one part of the back office: Leases, Properties, Payments (with Bank statement), Owners & payouts, Billing runs, Reports, Utilities and Settings. Without a tick the area is missing from their menu and the system refuses it, even from a saved link. Everyone keeps the dashboard and their own messages.
+
+**When does a change take effect?** On their next click. You do not need to ask them to sign out.
+
+**What happens when I remove someone?** They lose access on their next click and the seat is free again. Their past work stays on record, and you can add them again later with the same email.
+
+**Why can't I add another user?** All your seats are in use. Remove someone, or ask Locare to raise your limit.
 
 ---
 

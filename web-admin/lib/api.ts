@@ -542,5 +542,13 @@ export const api = {
   vatSettings: () => req('/settings/vat'),
   invoicingSettings: () => req('/settings/invoicing'),
   updateInvoicingSettings: (body: { billUtilities: boolean }) => req('/settings/invoicing', { method: 'PUT', body: JSON.stringify(body) }),
+  // Staff users: the owner manages them; `staffMe` is any staff member's own access.
+  staffMe: () => req('/staff/me'),
+  staffList: () => req('/staff'),
+  staffAdd: (b: { name: string; email: string; permissions: string[] }) => req('/staff', { method: 'POST', body: JSON.stringify(b) }),
+  staffSetPermissions: (id: string, permissions: string[]) => req(`/staff/${id}`, { method: 'PATCH', body: JSON.stringify({ permissions }) }),
+  staffRemove: (id: string) => req(`/staff/${id}`, { method: 'DELETE' }),
+  adminStaffLimit: (vendorId: string) => req(`/admin/agencies/${vendorId}/staff-limit`),
+  setAdminStaffLimit: (vendorId: string, limit: number | null) => req(`/admin/agencies/${vendorId}/staff-limit`, { method: 'PUT', body: JSON.stringify({ limit }) }),
   updateVatSettings: (body: { registered: boolean; number?: string }) => req('/settings/vat', { method: 'PUT', body: JSON.stringify(body) }),
 };

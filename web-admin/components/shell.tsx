@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, Building2, Tags, ClipboardList, ClipboardCheck, CalendarClock, Users, Wrench, BarChart3, FileText, KeyRound, Settings as SettingsIcon, LogOut, Menu, X, Bell, MessageSquare, LayoutGrid, Receipt, Landmark, FileUp, Handshake, Columns3, Activity, Trophy, CreditCard, Banknote, Rocket, Megaphone, FileSpreadsheet, ShieldCheck , Gauge, Globe2 } from 'lucide-react';
+import { LayoutDashboard, Building2, Tags, ClipboardList, ClipboardCheck, CalendarClock, Users, Wrench, BarChart3, FileText, KeyRound, Settings as SettingsIcon, LogOut, Menu, X, Bell, MessageSquare, LayoutGrid, Receipt, Landmark, FileUp, Handshake, Columns3, Activity, Trophy, CreditCard, Banknote, Rocket, Megaphone, FileSpreadsheet, ShieldCheck , Gauge, Globe2, UserCog } from 'lucide-react';
 import { auth, api, actorFromToken, isPlatformAdmin } from '@/lib/api';
 import { useBrand } from './brand-provider';
 import { isPlatformHost } from '@/lib/branding';
@@ -13,6 +13,7 @@ import { useDeployment } from './deployment-provider';
 import { DeploymentCapabilities, isOnSite } from '@/lib/deployment';
 import { useLocale, useT } from './locale-provider';
 import LocaleSwitcher from './locale-switcher';
+import { NAV_AREA, StaffAccessProvider, useStaffAccess } from './staff-access';
 import type { MessageKey } from '@shared/i18n';
 
 type NavItem = { href: string; key: MessageKey; icon: any; requires?: keyof DeploymentCapabilities };
@@ -40,6 +41,7 @@ const NAV: readonly NavItem[] = [
   { href: '/notifications', key: 'nav.notifications', icon: Bell },
   { href: '/messages', key: 'nav.messages', icon: MessageSquare },
   { href: '/billing', key: 'nav.billing', icon: CreditCard },
+  { href: '/users', key: 'nav.users', icon: UserCog },
   { href: '/settings', key: 'nav.settings', icon: SettingsIcon },
 ];
 
@@ -151,6 +153,7 @@ function NavLinks({ onNavigate, items = NAV }: { onNavigate?: () => void; items?
   const path = usePathname();
   const t = useT();
   const { capabilities, hiddenNav } = useDeployment();
+  const access = useStaffAccess();
   // An entry tagged with a capability the mode does not serve is absent, not
   // disabled: the API refuses those routes, so a greyed-out link would be a
   // control that leads nowhere. Untagged entries are staff work and show in
@@ -158,8 +161,12 @@ function NavLinks({ onNavigate, items = NAV }: { onNavigate?: () => void; items?
   // A deployment can also drop entries outright (DEPLOYMENT_HIDE_NAV) — the
   // on-site demo shows a prospect only what they are buying. Menu only: the
   // routes still exist and the API still governs them.
+  // Staff privileges: an area the owner has not granted is absent, like a
+  // capability the mode does not serve; Users is the owner's alone.
   const visible = items.filter((i) =>
-    (!i.requires || capabilities[i.requires]) && !hiddenNav.includes(i.href));
+    (!i.requires || capabilities[i.requires]) && !hiddenNav.includes(i.href) &&
+    (i.href !== '/users' || access.isOwner) &&
+    (!NAV_AREA[i.href] || access.can(NAV_AREA[i.href])));
   return (
     <nav className="flex flex-col">
       {visible.map(({ href, key, icon: Icon }) => {
@@ -328,6 +335,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     : NAV;
 
   return (
+    <StaffAccessProvider enabled={nav === NAV}>
     <div className="min-h-screen lg:pl-[264px]">
       <IdleTimeout />
       {/* Partner and agency staff both get the help panel; the panel itself
@@ -393,5 +401,6 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <Footer />
       </main>
     </div>
+    </StaffAccessProvider>
   );
 }

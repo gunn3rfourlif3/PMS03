@@ -81,6 +81,7 @@ export default function AdminAgenciesPage() {
                 <div className="text-sm text-muted">{a.slug}</div>
               </div>
               <div className="flex items-center gap-3">
+                <UserLimit vendorId={a.vendorId} />
                 <Badge tone={a.status === 'active' ? 'success' : 'muted'}>{a.status}</Badge>
                 <Link href={`/admin/onboarding/${a.vendorId}`} className="text-sm text-muted underline-offset-2 hover:underline">
                   Onboarding
@@ -126,6 +127,36 @@ export default function AdminAgenciesPage() {
           </table>
         </GlassCard>
       )}
+    </div>
+  );
+}
+
+/**
+ * An agency's user limit: staff its owner may add, the owner not counted.
+ * Blank = the deployment default. Platform admin only (the API enforces it).
+ */
+function UserLimit({ vendorId }: { vendorId: string }) {
+  const [d, setD] = useState<{ limit: number; used: number; isDefault: boolean; defaultLimit: number } | null>(null);
+  const [val, setVal] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState('');
+  useEffect(() => {
+    api.adminStaffLimit(vendorId).then((r) => { setD(r); setVal(r.isDefault ? '' : String(r.limit)); }).catch(() => {});
+  }, [vendorId]);
+  if (!d) return null;
+  const save = async () => {
+    setSaving(true); setNote('');
+    try {
+      const r = await api.setAdminStaffLimit(vendorId, val.trim() === '' ? null : Number(val));
+      setD(r); setVal(r.isDefault ? '' : String(r.limit)); setNote('Saved');
+    } catch (e: any) { setNote(e.message); } finally { setSaving(false); }
+  };
+  return (
+    <div className="flex items-center gap-2 text-sm text-muted" title="Staff users the owner may add (owner not counted). Blank = default.">
+      <span>Users {d.used} of</span>
+      <input className="input !w-16 !py-1 text-center" inputMode="numeric" value={val} placeholder={String(d.defaultLimit)} onChange={(e) => setVal(e.target.value.replace(/[^\d]/g, ''))} />
+      <Button variant="ghost" onClick={save} loading={saving}>Save</Button>
+      {note && <span className="text-xs">{note}</span>}
     </div>
   );
 }

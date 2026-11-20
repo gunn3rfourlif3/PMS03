@@ -9,7 +9,8 @@ export type Role =
  * 'pending' — approved but not yet granted access (e.g. an approved applicant
  *             who has not signed their lease). Excluded from login resolution.
  */
-export type MembershipStatus = 'active' | 'pending';
+/** 'revoked' = removed by the agency owner; kept so the person can be re-added. */
+export type MembershipStatus = 'active' | 'pending' | 'revoked';
 
 @Entity('memberships')
 @Index(['vendorId', 'userId'], { unique: true })

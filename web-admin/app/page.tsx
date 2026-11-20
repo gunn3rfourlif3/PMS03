@@ -19,6 +19,7 @@ import { api, auth } from '@/lib/api';
 import { Button, EmptyState, Modal } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
 import { useDeployment } from '@/components/deployment-provider';
+import { useStaffAccess } from '@/components/staff-access';
 import RecordPaymentModal from '@/components/record-payment';
 
 const thisPeriod = () => new Date().toISOString().slice(0, 7);
@@ -50,6 +51,7 @@ export default function Dashboard() {
   // A bill run is queued, then generated in the background: `run` follows it
   // from the click to the last invoice so the button never looks idle while
   // hundreds of invoices are being written and emailed.
+  const access = useStaffAccess();
   const [confirmRun, setConfirmRun] = useState(false);
   const [run, setRun] = useState<null | { period: string; done: number; total: number; amount: number; state: 'running' | 'done' | 'slow' }>(null);
 
@@ -187,7 +189,7 @@ export default function Dashboard() {
           <Button variant="ghost" onClick={() => void load()} aria-label={t('dashboard.refresh')}>
             <RefreshCw size={15} />
           </Button>
-          <Button
+          {access.can('billing') && <Button
             variant="primary"
             onClick={() => setConfirmRun(true)}
             loading={running || busy}
@@ -201,7 +203,7 @@ export default function Dashboard() {
                 : billedCount > 0
                   ? t('dashboard.billing.remaining', { count: remaining })
                   : t('dashboard.runBilling')}
-          </Button>
+          </Button>}
         </div>
       </div>
 

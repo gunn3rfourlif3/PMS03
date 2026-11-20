@@ -14,7 +14,18 @@ import { Locale } from './locales';
 /** The platform's one currency. Not a parameter, deliberately. */
 export const CURRENCY = 'ZAR';
 
-const zero = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
+/**
+ * A number to format, or 0. Accepts a plain numeric STRING as well: Postgres
+ * returns `numeric` columns as text ("10500.00"), and before this every such
+ * amount rendered as R 0.00 — every lease on the Leases page showed no rent.
+ * Strict on the shape, so "R 10,500" or "" still fall to 0 rather than to a
+ * half-parsed figure.
+ */
+const zero = (n: unknown): number => {
+  if (typeof n === 'number') return Number.isFinite(n) ? n : 0;
+  if (typeof n === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(n)) return Number(n);
+  return 0;
+};
 
 /**
  * R 12 345,67 in English; the same amount, grouped per the locale, in Chinese.

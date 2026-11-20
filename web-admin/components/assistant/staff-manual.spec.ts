@@ -144,8 +144,8 @@ describe('figures in answers still match the code', () => {
 
   it('rent invoices: the 1st, due on the 7th', () => {
     expect(read('src/modules/billing/billing.scheduler.ts')).toMatch(/pattern: '0 \d+ 1 \* \*'/);
-    expect(read('src/modules/billing/billing.scheduler.ts')).toContain('`${period}-07`');
-    expect(read('web-admin/app/page.tsx')).toContain('`${period}-07`');
+    expect(read('src/modules/billing/billing.processor.ts')).toContain('`${period}-07`');
+    expect(read('web-admin/app/page.tsx')).toMatch(/`\$\{(period|target)\}-07`/);
     says('raised automatically early on the 1st of every month, due on the 7th');
   });
 });

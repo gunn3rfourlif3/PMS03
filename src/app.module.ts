@@ -1,3 +1,4 @@
+import { StaffModule } from '@modules/staff/staff.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ObservabilityModule } from './common/observability/observability.module';
@@ -101,6 +102,7 @@ import { EsignModule } from './providers/esign/esign.module';
     LeaseAgreementModule,
     DocumentAiModule,
     LeaseParsingModule,
+    StaffModule,
     AgentsModule,
     SubscriptionsModule,
     PartnersModule,
