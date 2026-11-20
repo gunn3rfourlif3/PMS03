@@ -1743,4 +1743,24 @@ export const en = {
   'leasePrint.step2': 'The tenant signs both copies by hand; a staff member witnesses and countersigns.',
   'leasePrint.step3': 'Scan the signed pages and upload them against this lease.',
   'leasePrint.upload': 'Upload the signed scan',
+
+  // ── Demo-page strings moved out of components (Mandarin pass) ──
+  'leases.type.fixed': 'Fixed term',
+  'leases.type.month_to_month': 'Month-to-month',
+  'leases.type.co_living': 'Co-living',
+  'leases.status.draft': 'Draft',
+  'leases.status.active': 'Active',
+  'leases.status.ending': 'Ending',
+  'leases.status.ended': 'Ended',
+  'leases.status.terminated': 'Terminated',
+
+  // ── Demo-page strings moved out of components (Mandarin pass) ──
+  'documents.subtitleNoEsign': 'Lease documents and signed scans',
+  'documents.status.pending': 'Pending',
+  'documents.type.lease_agreement': 'Lease agreement',
+  'documents.type.signed_lease': 'Signed lease (scan)',
+  'documents.type.id': 'ID document',
+  'documents.type.inspection_report': 'Inspection report',
+  'documents.type.proof_of_payment': 'Proof of payment',
+  'documents.type.other': 'Other',
 } as const;

@@ -5,10 +5,25 @@ import { Upload, Download, PenLine } from 'lucide-react';
 import { api, auth } from '@/lib/api';
 import { GlassCard, PageHeader, Button, Field, Badge, EmptyState, Modal } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
+import { useDeployment } from '@/components/deployment-provider';
+import type { MessageKey } from '@shared/i18n';
+
+/**
+ * Document types offered in the picker. The value is the code stored on the
+ * document; the label is translated. A type outside this list (uploaded by an
+ * import, or an older free-text entry) still shows, as its code.
+ */
+const DOC_TYPES = ['lease_agreement', 'signed_lease', 'id', 'inspection_report', 'proof_of_payment', 'other'] as const;
 
 export default function DocumentsPage() {
   const router = useRouter();
   const { t } = useLocale();
+  const { capabilities } = useDeployment();
+  /** A stored code in the reader's language, or the code itself when it has no label. */
+  const label = (key: string, fallback: string) => {
+    const r = t(key as MessageKey);
+    return r === key ? fallback : r;
+  };
   const [ready, setReady] = useState(false);
   const [leases, setLeases] = useState<any[]>([]);
   const [leaseId, setLeaseId] = useState('');
@@ -25,7 +40,19 @@ export default function DocumentsPage() {
   useEffect(() => {
     if (!auth.get()) { router.replace('/login'); return; }
     setReady(true);
-    api.rentRoll().then((rr) => { setLeases(rr); if (rr[0]) { setLeaseId(rr[0].lease_id); loadDocs(rr[0].lease_id); } }).catch((e) => setErr(e.message));
+    // Arriving from Print and sign (/documents?lease=<agreement ref>): open THAT
+    // lease, with "signed lease" picked, so the scan is filed in one step
+    // rather than after hunting for the lease in a list of hundreds.
+    const ref = new URLSearchParams(window.location.search).get('lease');
+    Promise.all([api.rentRoll(), ref ? api.leaseAgreements().catch(() => []) : Promise.resolve([])])
+      .then(([rr, agrs]: [any[], any[]]) => {
+        setLeases(rr);
+        const fromRef = ref ? (agrs.find((a) => a.ref === ref)?.leaseId ?? (rr.some((l) => l.lease_id === ref) ? ref : null)) : null;
+        const pick = (fromRef && rr.find((l) => l.lease_id === fromRef)) || rr[0];
+        if (fromRef) setType('signed_lease');
+        if (pick) { setLeaseId(pick.lease_id); loadDocs(pick.lease_id); }
+      })
+      .catch((e) => setErr(e.message));
   }, []);
 
   const loadDocs = async (id: string) => {
@@ -75,7 +102,7 @@ export default function DocumentsPage() {
 
   return (
     <div>
-      <PageHeader title={t('documents.title')} subtitle={t('documents.subtitle')} />
+      <PageHeader title={t('documents.title')} subtitle={capabilities.eSignature ? t('documents.subtitle') : t('documents.subtitleNoEsign')} />
       {err && <div className="mb-4 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err}</div>}
       {msg && <div className="mb-4 break-words rounded-xl px-3 py-2 text-sm text-brand" style={{ background: 'color-mix(in srgb, var(--brand) 12%, transparent)' }}>{msg}</div>}
 
@@ -92,7 +119,11 @@ export default function DocumentsPage() {
           </div>
           <div className="w-48">{/* The value is a document-type code sent to the API, so the input's
               content is data and is not translated — only its label. */}
-          <Field label={t('documents.field.type')}><input className="input" value={type} onChange={(e) => setType(e.target.value)} /></Field></div>
+          <Field label={t('documents.field.type')}>
+            <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
+              {DOC_TYPES.map((dt) => <option key={dt} value={dt}>{t(`documents.type.${dt}`)}</option>)}
+            </select>
+          </Field></div>
           <div className="w-56"><Field label={t('documents.field.file')}><input ref={fileRef} type="file" className="input !py-2" /></Field></div>
           <Button onClick={add} loading={busy} disabled={!leaseId}><Upload size={16} /> {t('documents.addButton')}</Button>
         </div>
@@ -109,15 +140,19 @@ export default function DocumentsPage() {
               {docs.map((d) => (
                 <tr key={d.id} className="border-t border-line hover:bg-black/[0.02]">
                   <td className="px-5 py-3 font-medium">{d.filename}</td>
-                  <td className="px-5 py-3 text-muted">{d.type}</td>
+                  <td className="px-5 py-3 text-muted">{label(`documents.type.${d.type}`, d.type)}</td>
                   <td className="px-5 py-3">{t('documents.version', { version: d.version })}</td>
                   {/* Only `stored` has a translation; any other status the API
                       sends renders as itself. */}
-                  <td className="px-5 py-3"><Badge tone={d.status === 'stored' ? 'success' : 'muted'}>{d.status === 'stored' ? t('documents.status.stored') : d.status}</Badge></td>
+                  <td className="px-5 py-3"><Badge tone={d.status === 'stored' ? 'success' : 'muted'}>{label(`documents.status.${d.status}`, d.status)}</Badge></td>
                   <td className="px-5 py-3">
                     <div className="flex gap-2">
                       <Button variant="ghost" onClick={() => download(d.id)}><Download size={15} /> {t('documents.download')}</Button>
-                      <Button variant="ghost" onClick={() => openSign(d.id)}><PenLine size={15} /> {t('documents.sendToSign')}</Button>
+                      {/* No e-signature on an on-site build: the lease is signed on paper
+                          and the scan filed here, so the button would only fail. */}
+                      {capabilities.eSignature && (
+                        <Button variant="ghost" onClick={() => openSign(d.id)}><PenLine size={15} /> {t('documents.sendToSign')}</Button>
+                      )}
                     </div>
                   </td>
                 </tr>
