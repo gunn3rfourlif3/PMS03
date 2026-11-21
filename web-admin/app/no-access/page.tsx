@@ -1,6 +1,7 @@
 'use client';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, auth, device } from '@/lib/api';
+import { api, auth, device, homeForRole, rolesFromToken } from '@/lib/api';
 import { useBrand } from '@/components/brand-provider';
 import { Button } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
@@ -25,6 +26,26 @@ export default function NoAccessPage() {
     router.replace('/login');
   };
 
+  /**
+   * Check again. A session issued while the account had no active role — for
+   * instance mid-reseed, before the agency's memberships were rebuilt — would
+   * otherwise strand the person here even once their access exists. A
+   * remembered device re-reads memberships without a code; with none, the only
+   * honest re-check is signing in again.
+   */
+  const [checking, setChecking] = useState(false);
+  const tryAgain = async (silent = false) => {
+    setChecking(true);
+    const r = await api.deviceLogin();
+    if (r?.accessToken) {
+      auth.set(r.accessToken);
+      if (rolesFromToken().length) { router.replace(homeForRole()); return; }
+    }
+    setChecking(false);
+    if (!silent && !device.get()) await signOut();
+  };
+  useEffect(() => { void tryAgain(true); }, []);
+
   return (
     <div className="grid min-h-screen place-items-center p-4">
       <div className="cta-card w-full max-w-md rounded-3xl p-8 text-center animate-fade-up">
@@ -47,6 +68,7 @@ export default function NoAccessPage() {
         )}
 
         <div className="mt-7">
+          <Button onClick={() => void tryAgain()} loading={checking} className="mb-2 w-full">{t('noAccess.retry')}</Button>
           <Button variant="ghost" onClick={signOut} className="w-full">{t('noAccess.signOut')}</Button>
         </div>
       </div>

@@ -858,4 +858,8 @@ export const zhHans: Catalogue = {
   'users.area.reports': '报表',
   'users.area.utilities': '水电费',
   'users.area.settings': '设置',
+
+  // ── Demo pages: Settings, Billing, Owners, Bank statement, Payments, Reports,
+  //    Import lease, Portfolio map, login. Same caveat as the header: unreviewed.
+  'noAccess.retry': '重试',
 };

@@ -1811,4 +1811,7 @@ export const en = {
   'users.area.reports': 'Reports',
   'users.area.utilities': 'Utilities',
   'users.area.settings': 'Settings',
+
+  // ── Demo-page strings moved out of components (Mandarin pass) ──
+  'noAccess.retry': 'Try again',
 } as const;
