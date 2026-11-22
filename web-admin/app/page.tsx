@@ -163,9 +163,12 @@ export default function Dashboard() {
     return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
   };
   const hour = new Date().getHours();
-  const greeting = t(hour < 12 ? 'dashboard.greetingMorning'
-    : hour < 18 ? 'dashboard.greetingAfternoon'
-    : 'dashboard.greetingEvening');
+  const part = hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening';
+  // "Good morning, Thabo" once the name has loaded; the plain greeting until
+  // then, and for an account with no name on it.
+  const greeting = access.firstName
+    ? t(`dashboard.greeting${part}Named` as const, { name: access.firstName })
+    : t(`dashboard.greeting${part}` as const);
 
   // Worst first: the dashboard's job is triage, so the rows with money against
   // them lead. The old one listed in whatever order the query returned.

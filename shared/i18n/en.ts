@@ -1851,4 +1851,9 @@ export const en = {
   'leases.filter.expiring': 'Ending in the next {days} days',
   'leases.filter.clear': 'Show all leases',
   'leases.filter.none': 'No leases end in the next {days} days.',
+
+  // ── Demo-page strings moved out of components (Mandarin pass) ──
+  'dashboard.greetingMorningNamed': 'Good morning, {name}',
+  'dashboard.greetingAfternoonNamed': 'Good afternoon, {name}',
+  'dashboard.greetingEveningNamed': 'Good evening, {name}',
 } as const;

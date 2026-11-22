@@ -901,4 +901,10 @@ export const zhHans: Catalogue = {
   'leases.filter.expiring': '未来 {days} 天内到期',
   'leases.filter.clear': '显示所有租约',
   'leases.filter.none': '未来 {days} 天内没有到期的租约。',
+
+  // ── Demo pages: Settings, Billing, Owners, Bank statement, Payments, Reports,
+  //    Import lease, Portfolio map, login. Same caveat as the header: unreviewed.
+  'dashboard.greetingMorningNamed': '{name}，早上好',
+  'dashboard.greetingAfternoonNamed': '{name}，下午好',
+  'dashboard.greetingEveningNamed': '{name}，晚上好',
 };

@@ -18,14 +18,16 @@ export type Area = 'leases' | 'properties' | 'payments' | 'owners' | 'billing' |
 interface StaffAccess {
   ready: boolean;
   isOwner: boolean;
+  /** For the dashboard greeting; null until loaded or when the account has no name. */
+  firstName: string | null;
   can: (area: Area) => boolean;
 }
 
-const Ctx = createContext<StaffAccess>({ ready: false, isOwner: false, can: () => true });
+const Ctx = createContext<StaffAccess>({ ready: false, isOwner: false, firstName: null, can: () => true });
 export const useStaffAccess = () => useContext(Ctx);
 
 export function StaffAccessProvider({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
-  const [state, setState] = useState<{ isOwner: boolean; permissions: Area[] } | null>(null);
+  const [state, setState] = useState<{ isOwner: boolean; permissions: Area[]; firstName?: string | null } | null>(null);
   useEffect(() => {
     if (!enabled || !auth.get()) return;
     api.staffMe().then(setState).catch(() => setState(null));
@@ -34,6 +36,7 @@ export function StaffAccessProvider({ enabled, children }: { enabled: boolean; c
   const value: StaffAccess = {
     ready: !!state,
     isOwner,
+    firstName: state?.firstName ?? null,
     can: (area) => (state ? state.isOwner || state.permissions.includes(area) : true),
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

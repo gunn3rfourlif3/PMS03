@@ -37,15 +37,19 @@ export class StaffService {
   ) {}
 
   /** What the signed-in staff member may use — drives the menu. */
-  async me(): Promise<{ isOwner: boolean; permissions: Area[] }> {
+  async me(): Promise<{ isOwner: boolean; permissions: Area[]; firstName: string | null }> {
+    const userId = this.tenant.get()?.userId;
     const rows = await this.tenant.getManager().query(
       `SELECT role, scope FROM memberships
         WHERE user_id = $1 AND vendor_id = $2 AND status = 'active' AND deleted_at IS NULL`,
-      [this.tenant.get()?.userId, this.tenant.vendorId],
+      [userId, this.tenant.vendorId],
     );
-    if (rows.some((r: any) => r.role === 'vendor_owner')) return { isOwner: true, permissions: [...AREAS] };
+    // users is not vendor-scoped; the first name greets them on the dashboard.
+    const [u] = await this.ds.query('SELECT name FROM users WHERE id = $1', [userId]);
+    const firstName = String(u?.name ?? '').trim().split(/\s+/)[0] || null;
+    if (rows.some((r: any) => r.role === 'vendor_owner')) return { isOwner: true, permissions: [...AREAS], firstName };
     const m = rows.find((r: any) => r.role === 'property_manager');
-    return { isOwner: false, permissions: m ? effectivePermissions(m.scope) : [] };
+    return { isOwner: false, permissions: m ? effectivePermissions(m.scope) : [], firstName };
   }
 
   async list(): Promise<{ limit: number; used: number; areas: readonly Area[]; owners: { name: string | null; email: string | null }[]; members: StaffMember[] }> {
