@@ -385,8 +385,10 @@ export const api = {
   commitStatement: (allocations: { invoiceId: string; amount: number; reference?: string }[]) =>
     req('/statements/commit', { method: 'POST', body: JSON.stringify({ allocations }) }),
   listLeases: () => req('/leasing'),
-  listLeasesPaged: (q?: { limit?: number; offset?: number }) =>
-    req(`/leasing?limit=${q?.limit ?? 50}&offset=${q?.offset ?? 0}`),
+  listLeasesPaged: (q?: { limit?: number; offset?: number; expiringWithin?: number }) =>
+    req(`/leasing?limit=${q?.limit ?? 50}&offset=${q?.offset ?? 0}${q?.expiringWithin ? `&expiringWithin=${q.expiringWithin}` : ''}`),
+  leaseAgreementsAwaiting: () => req('/lease-agreements/awaiting'),
+  openTickets: () => req('/maintenance/tickets/open'),
   addTenant: (b: { name: string; email: string; phone?: string; unitId: string; rentAmount: number; startDate: string; endDate?: string; referredByAgentId?: string }) =>
     req('/leasing/tenants', { method: 'POST', body: JSON.stringify(b) }),
   renewLease: (id: string, escalationPct: number, months: number) =>

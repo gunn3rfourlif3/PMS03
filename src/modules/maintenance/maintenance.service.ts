@@ -67,6 +67,23 @@ export class MaintenanceService {
   }
 
   // ---- Manager ----
+  /**
+   * Jobs still to be done: status open or assigned — the same rule the
+   * dashboard's Open jobs figure counts, so the list and the number agree.
+   * Most urgent first, then oldest.
+   */
+  openTickets(): Promise<unknown[]> {
+    return this.tenant.getManager().query(`
+      SELECT t.id, t.category, t.priority, t.description, t.status, t.created_at AS "reportedAt",
+             u.label AS unit, p.name AS "propertyName"
+        FROM tickets t
+        JOIN units u ON u.id = t.unit_id
+        LEFT JOIN properties p ON p.id = u.property_id
+       WHERE t.status IN ('open', 'assigned') AND t.deleted_at IS NULL
+       ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, t.created_at;
+    `);
+  }
+
   listTickets(): Promise<Ticket[]> {
     return this.tenant.getRepository(Ticket).find({ order: { createdAt: 'DESC' } });
   }

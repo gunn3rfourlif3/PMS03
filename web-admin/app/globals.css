@@ -401,3 +401,11 @@
 @media (prefers-reduced-motion: reduce) {
   .bar-indeterminate { animation: none; width: 100%; opacity: .55; }
 }
+
+/* A tile that opens a list (Leases → awaiting signature, the dashboard's
+   expiring and open-jobs tiles): it lifts on hover and is ringed while its
+   list is open, so it reads as something to press without changing the tile. */
+.tile-link { cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
+.tile-link:hover { transform: translateY(-2px); box-shadow: 0 10px 28px -14px color-mix(in srgb, var(--brand) 55%, transparent); }
+.tile-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.tile-active { box-shadow: inset 0 0 0 2px var(--brand); }

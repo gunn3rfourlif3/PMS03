@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, Building2, Tags, ClipboardList, ClipboardCheck, CalendarClock, Users, Wrench, BarChart3, FileText, KeyRound, Settings as SettingsIcon, LogOut, Menu, X, Bell, MessageSquare, LayoutGrid, Receipt, Landmark, FileUp, Handshake, Columns3, Activity, Trophy, CreditCard, Banknote, Rocket, Megaphone, FileSpreadsheet, ShieldCheck , Gauge, Globe2, UserCog } from 'lucide-react';
+import { LayoutDashboard, Building2, Tags, ClipboardList, ClipboardCheck, CalendarClock, Users, Wrench, BarChart3, FileText, KeyRound, Settings as SettingsIcon, LogOut, Menu, X, Bell, MessageSquare, LayoutGrid, Receipt, Landmark, FileUp, Handshake, Columns3, Activity, Trophy, CreditCard, Banknote, Rocket, Megaphone, FileSpreadsheet, ShieldCheck , Gauge, Globe2, UserCog, Hammer } from 'lucide-react';
 import { auth, api, actorFromToken, isPlatformAdmin } from '@/lib/api';
 import { useBrand } from './brand-provider';
 import { isPlatformHost } from '@/lib/branding';
@@ -23,6 +23,7 @@ type NavItem = { href: string; key: MessageKey; icon: any; requires?: keyof Depl
 const NAV: readonly NavItem[] = [
   { href: '/', key: 'nav.dashboard', icon: LayoutDashboard },
   { href: '/properties', key: 'nav.properties', icon: Building2 },
+  { href: '/maintenance', key: 'nav.maintenance', icon: Hammer },
   { href: '/leases', key: 'nav.leases', icon: CalendarClock },
   { href: '/lease-parsing', key: 'nav.leaseParsing', icon: FileUp },
   { href: '/payments', key: 'nav.payments', icon: Receipt },

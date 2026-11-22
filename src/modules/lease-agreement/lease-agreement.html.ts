@@ -113,7 +113,7 @@ export function mergeLeaseTemplate(template: string, d: LeaseAgreementData): str
     : `<div class="sign-pending">Awaiting the tenant's electronic signature.</div>`;
 
   const hasSigToken = /\{\{\s*signature\s*\}\}/i.test(template);
-  let merged = template.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (m, key) => {
+  const merged = template.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (m, key) => {
     const k = String(key).toLowerCase();
     if (k === 'signature') return sig;
     return k in map ? map[k] : m;

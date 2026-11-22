@@ -17,8 +17,8 @@ export class LeasingController {
   @Roles('vendor_owner', 'property_manager')
   /** Plain array as before; a page when `limit` is given. */
   @Get()
-  list(@Query('limit') limit?: string, @Query('offset') offset?: string) {
-    if (limit) return this.service.listPaged({ limit: Number(limit), offset: Number(offset) });
+  list(@Query('limit') limit?: string, @Query('offset') offset?: string, @Query('expiringWithin') expiringWithin?: string) {
+    if (limit) return this.service.listPaged({ limit: Number(limit), offset: Number(offset), expiringWithin: expiringWithin ? Number(expiringWithin) : undefined });
     return this.service.list();
   }
 

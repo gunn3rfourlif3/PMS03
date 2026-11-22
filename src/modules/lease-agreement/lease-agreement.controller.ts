@@ -87,6 +87,14 @@ export class LeaseAgreementController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('vendor_owner', 'property_manager')
+  /** Agreements sent and not yet signed, with the unit and tenant they are for. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('vendor_owner', 'property_manager')
+  @Get('awaiting')
+  awaiting() {
+    return this.service.awaiting();
+  }
+
   @Get()
   list(@Query('leaseId') leaseId?: string) {
     return this.service.list(leaseId);

@@ -14,6 +14,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { Check, RefreshCw } from 'lucide-react';
 import { api, auth } from '@/lib/api';
 import { Button, EmptyState, Modal } from '@/components/ui';
@@ -139,7 +140,12 @@ export default function Dashboard() {
   const delta = prevCollected > 0 ? ((collected - prevCollected) / prevCollected) * 100 : null;
 
   const summary = portfolio?.summary;
-  const expiring = summary?.byState?.lease_expiring ?? null;
+  // Every lease ending within 90 days — the units FLAGGED expiring, not only
+  // those whose worst state it is (a unit in arrears with a lease about to end
+  // still needs renewing). The Leases list it opens uses the same rule.
+  const expiring = portfolio?.units
+    ? portfolio.units.filter((u: any) => (u.flags ?? []).includes('lease_expiring')).length
+    : null;
 
   // The period is a 'YYYY-MM' string; render it as a month in the reader's own
   // locale rather than showing them the key.
@@ -301,12 +307,14 @@ export default function Dashboard() {
           value={expiring === null ? '—' : number(expiring)}
           note={t('dashboard.leasesToRenew')}
           fill={pct(Number(expiring ?? 0), leases)}
+          href={access.can('leases') ? '/leases?expiring=90' : undefined}
         />
         <Tile
           label={t('dashboard.openJobs')}
           value={summary ? number(summary.openTickets) : '—'}
           note={t('dashboard.activeLeasesNote', { count: number(leases) })}
           fill={pct(summary ? Number(summary.openTickets) : 0, leases)}
+          href={access.can('properties') ? '/maintenance' : undefined}
         />
       </div>
 
@@ -408,11 +416,13 @@ export default function Dashboard() {
 }
 
 /** Sample tile: micro-label, 30px figure, one-line note, ratio bar. */
-function Tile({ label, value, note, fill, tone }: {
+function Tile({ label, value, note, fill, tone, href }: {
   label: string; value: string; note?: React.ReactNode; fill: number; tone?: 'warn';
+  /** Where the figure's list lives. The whole tile becomes the link. */
+  href?: string;
 }) {
-  return (
-    <div className="glass p-5">
+  const body = (
+    <>
       <p className="eyebrow mb-2.5">{label}</p>
       <div className="dash-fig text-[30px] leading-[1.05] tracking-[-0.035em]">{value}</div>
       {note && <div className="mt-1.5 text-[12.5px] text-muted">{note}</div>}
@@ -424,8 +434,11 @@ function Tile({ label, value, note, fill, tone }: {
             : 'linear-gradient(90deg, color-mix(in srgb, var(--brand) 70%, white), var(--brand))',
         }} />
       </div>
-    </div>
+    </>
   );
+  return href
+    ? <Link href={href} className="glass tile-link block p-5">{body}</Link>
+    : <div className="glass p-5">{body}</div>;
 }
 
 /** Sample ring: 104px, 78px centre, the figure inside. */

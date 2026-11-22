@@ -42,6 +42,7 @@ export function StaffAccessProvider({ enabled, children }: { enabled: boolean; c
 /** The area each staff menu entry belongs to; entries absent here are open to all staff. */
 export const NAV_AREA: Record<string, Area> = {
   '/properties': 'properties',
+  '/maintenance': 'properties',
   '/leases': 'leases',
   '/lease-parsing': 'leases',
   '/listings': 'leases',

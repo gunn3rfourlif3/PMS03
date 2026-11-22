@@ -280,6 +280,30 @@ export class LeaseAgreementService {
   }
 
   /** Staff: agreements for a lease (or all). */
+  /**
+   * Awaiting signature: the latest agreement per lease, where that one is
+   * still 'sent'. Only the latest counts — an agreement replaced by a newer
+   * one, or later signed, is not waiting on anyone.
+   */
+  awaiting(): Promise<unknown[]> {
+    return this.tenant.getManager().query(`
+      SELECT * FROM (
+        SELECT DISTINCT ON (a.lease_id)
+               a.id, a.ref, a.lease_id AS "leaseId", a.status, a.created_at AS "sentAt",
+               u.label AS unit, p.name AS "propertyName", tu.name AS "tenantName", tu.email AS "tenantEmail",
+               l.status AS "leaseStatus", l.start_date AS "startDate"
+          FROM lease_agreements a
+          JOIN leases l ON l.id = a.lease_id
+          JOIN units u ON u.id = l.unit_id
+          LEFT JOIN properties p ON p.id = u.property_id
+          LEFT JOIN users tu ON tu.id = a.tenant_id
+         ORDER BY a.lease_id, a.created_at DESC
+      ) latest
+      WHERE latest.status = 'sent'
+      ORDER BY latest."sentAt";
+    `);
+  }
+
   list(leaseId?: string): Promise<LeaseAgreement[]> {
     const repo = this.tenant.getRepository(LeaseAgreement);
     return repo.find({ where: leaseId ? { leaseId } : {}, order: { createdAt: 'DESC' } });

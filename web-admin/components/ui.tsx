@@ -259,12 +259,18 @@ export const BENTO = {
 } as const;
 export type BentoTone = keyof typeof BENTO;
 
-export function BentoTile({ tone, icon, value, label, chip, className }: {
+export function BentoTile({ tone, icon, value, label, chip, className, onClick, active }: {
   tone: BentoTone; icon?: React.ReactNode; value: React.ReactNode; label: string; chip?: string; className?: string;
+  /** Makes the tile a button (e.g. "show these"). `active` marks it as the current filter. */
+  onClick?: () => void; active?: boolean;
 }) {
   const c = BENTO[tone];
+  const Tag = (onClick ? 'button' : 'div') as 'div';
   return (
-    <div className={cn('glass flex min-h-[112px] flex-col justify-between p-5', className)}>
+    <Tag
+      {...(onClick ? { type: 'button', onClick, 'aria-pressed': !!active } as any : {})}
+      className={cn('glass flex min-h-[112px] flex-col justify-between p-5 text-left', onClick && 'tile-link', active && 'tile-active', className)}
+    >
       <div className="flex items-start justify-between gap-3">
         <span className="eyebrow">{label}</span>
         <span className="flex items-center gap-2">
@@ -280,7 +286,7 @@ export function BentoTile({ tone, icon, value, label, chip, className }: {
       </div>
       <div className="mt-3 font-heading text-[28px] font-extrabold leading-none tracking-[-0.035em] tabular-nums"
         style={{ color: 'var(--figure)' }}>{value}</div>
-    </div>
+    </Tag>
   );
 }
 

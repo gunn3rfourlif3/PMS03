@@ -1,11 +1,13 @@
 'use client';
 import { useEffect, useState, Fragment } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, UserPlus, FileText, Copy, Check, ExternalLink } from 'lucide-react';
+import { CalendarClock, UserPlus, FileText, Copy, Check, ExternalLink, Printer, X } from 'lucide-react';
 import { api, auth } from '@/lib/api';
 import { GlassCard, PageHeader, Button, Field, Badge, EmptyState, Modal, BentoTile } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
+import type { MessageKey } from '@shared/i18n';
 import Pager from '@/components/pager';
+import { useDeployment } from '@/components/deployment-provider';
 
 export default function LeasesPage() {
   const router = useRouter();
@@ -13,6 +15,14 @@ export default function LeasesPage() {
   const [ready, setReady] = useState(false);
   const [rows, setRows] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
+  // Whole-book figures for the tiles, whatever the list is filtered to.
+  const [book, setBook] = useState<{ total: number; rent: number } | null>(null);
+  // Arriving from the dashboard: ?expiring=90 lists leases ending in that many
+  // days; ?view=awaiting opens the awaiting-signature list.
+  const [expiring, setExpiring] = useState<number | null>(null);
+  const [showAwaiting, setShowAwaiting] = useState(false);
+  const [awaiting, setAwaiting] = useState<any[] | null>(null);
+  const { capabilities } = useDeployment();
   const [offset, setOffset] = useState(0);
   const PAGE = 50;
   const [editing, setEditing] = useState<string | null>(null);
@@ -39,18 +49,42 @@ export default function LeasesPage() {
   const [agreements, setAgreements] = useState<Record<string, any>>({});
   const [copied, setCopied] = useState<string | null>(null);
 
-  useEffect(() => { if (!auth.get()) { router.replace('/login'); return; } setReady(true); load(); }, []);
-  useEffect(() => { if (ready) load(); }, [offset]);
+  useEffect(() => {
+    if (!auth.get()) { router.replace('/login'); return; }
+    const q = new URLSearchParams(window.location.search);
+    const days = Number(q.get('expiring'));
+    if (Number.isInteger(days) && days > 0) setExpiring(days);
+    if (q.get('view') === 'awaiting') setShowAwaiting(true);
+    setReady(true);
+  }, []);
+  useEffect(() => { if (ready) load(); }, [ready, offset, expiring]);
+  useEffect(() => { if (showAwaiting && awaiting === null) api.leaseAgreementsAwaiting().then(setAwaiting).catch((e) => setErr(e.message)); }, [showAwaiting]);
+
+  /** Keep the address bar in step with the filters, so a refresh or a shared link keeps them. */
+  const syncUrl = (next: { expiring?: number | null; awaiting?: boolean }) => {
+    const q = new URLSearchParams(window.location.search);
+    const e = next.expiring !== undefined ? next.expiring : expiring;
+    const a = next.awaiting !== undefined ? next.awaiting : showAwaiting;
+    if (e) q.set('expiring', String(e)); else q.delete('expiring');
+    if (a) q.set('view', 'awaiting'); else q.delete('view');
+    const s = q.toString();
+    window.history.replaceState(null, '', s ? `?${s}` : window.location.pathname);
+  };
+  const clearExpiring = () => { setOffset(0); setExpiring(null); syncUrl({ expiring: null }); };
+  const toggleAwaiting = () => { const v = !showAwaiting; setShowAwaiting(v); syncUrl({ awaiting: v }); };
 
   const load = async () => {
     setErr('');
     try {
-      const [leases, agrs] = await Promise.all([
-        api.listLeasesPaged({ limit: PAGE, offset }),
+      const [leases, agrs, whole] = await Promise.all([
+        api.listLeasesPaged({ limit: PAGE, offset, expiringWithin: expiring ?? undefined }),
         api.leaseAgreements().catch(() => []),
+        expiring ? api.listLeasesPaged({ limit: 1, offset: 0 }) : Promise.resolve(null),
       ]);
       setRows(leases.rows ?? []);
       setTotal(leases.total ?? 0);
+      const all = whole ?? leases;
+      setBook({ total: Number(all.total ?? 0), rent: Number(all.rentTotal ?? 0) });
       // Latest agreement per lease (list is newest-first).
       const map: Record<string, any> = {};
       for (const a of agrs as any[]) if (!map[a.leaseId]) map[a.leaseId] = a;
@@ -112,11 +146,72 @@ export default function LeasesPage() {
       {err && <div className="mb-4 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err}</div>}
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <BentoTile tone="purple" value={String(rows.length)} label={t('leases.tile.active')} />
-        <BentoTile tone="teal" value={money(rows.reduce((s, l) => s + Number(l.rent_amount || 0), 0))} label={t('leases.tile.rentRoll')} />
+        <BentoTile tone="purple" value={book ? String(book.total) : '—'} label={t('leases.tile.active')} />
+        <BentoTile tone="teal" value={book ? money(book.rent) : '—'} label={t('leases.tile.rentRoll')} />
         <BentoTile tone="green" value={String(Object.values(agreements).filter((a: any) => a.status === 'signed').length)} label={t('leases.tile.signed')} />
-        <BentoTile tone="amber" value={String(Object.values(agreements).filter((a: any) => a.status && a.status !== 'signed').length)} label={t('leases.tile.awaiting')} />
+        <BentoTile
+          tone="amber"
+          value={String(Object.values(agreements).filter((a: any) => a.status === 'sent').length)}
+          label={t('leases.tile.awaiting')}
+          onClick={toggleAwaiting}
+          active={showAwaiting}
+        />
       </div>
+
+      {showAwaiting && (
+        <GlassCard className="mb-4 !p-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-3 px-5 pt-4">
+            <div className="font-heading text-lg font-bold text-ink">{t('leases.awaitingList.title')}</div>
+            <Button variant="ghost" onClick={toggleAwaiting} aria-label={t('common.close')}><X size={15} /></Button>
+          </div>
+          {awaiting === null ? (
+            <p className="px-5 py-4 text-sm text-muted">{t('common.loading')}</p>
+          ) : awaiting.length === 0 ? (
+            <div className="p-5"><EmptyState>{t('leases.awaitingList.empty')}</EmptyState></div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="dtable w-full">
+                <thead><tr>
+                  <th className="px-5 py-3">{t('leases.th.unit')}</th>
+                  <th className="px-5 py-3">{t('leases.awaitingList.tenant')}</th>
+                  <th className="px-5 py-3">{t('leases.awaitingList.sent')}</th>
+                  <th className="px-5 py-3"></th>
+                </tr></thead>
+                <tbody>
+                  {awaiting.map((a) => (
+                    <tr key={a.id}>
+                      <td className="px-5 py-3 font-medium">{a.unit}</td>
+                      <td className="px-5 py-3"><div>{a.tenantName || '—'}</div><div className="text-xs text-muted">{a.tenantEmail}</div></td>
+                      <td className="px-5 py-3 text-muted">{date(a.sentAt)}</td>
+                      <td className="px-5 py-3">
+                        {capabilities.eSignature ? (
+                          <div className="flex items-center gap-1">
+                            <Button variant="ghost" onClick={() => copySign(a.ref)} title={t('leases.copySigningLink')}>
+                              {copied === a.ref ? <Check size={13} /> : <Copy size={13} />} {t('leases.copySigningLink')}
+                            </Button>
+                            <a href={signLink(a.ref)} target="_blank" rel="noreferrer" className="grid h-7 w-7 place-items-center rounded-lg text-muted hover:bg-black/5 hover:text-brand" title={t('leases.openSigningPage')}><ExternalLink size={14} /></a>
+                          </div>
+                        ) : (
+                          <a href={`/leases/print/${encodeURIComponent(a.ref)}`}><Button variant="ghost"><Printer size={14} /> {t('leasePrint.title')}</Button></a>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </GlassCard>
+      )}
+
+      {expiring && (
+        <div className="mb-3 flex items-center gap-2">
+          <span className="chip gap-1.5">
+            {t('leases.filter.expiring', { days: expiring })}
+            <button type="button" onClick={clearExpiring} aria-label={t('leases.filter.clear')} className="opacity-70 hover:opacity-100"><X size={13} /></button>
+          </span>
+        </div>
+      )}
 
       <GlassCard className="!p-0 overflow-hidden">
         <div className="overflow-x-auto">
@@ -130,12 +225,12 @@ export default function LeasesPage() {
                   <tr className="hover:bg-black/[0.02]">
                     <td className="px-5 py-3 font-medium">{l.unit}</td>
                     <td className="num px-5 py-3">{money(l.rent_amount)}</td>
-                    <td className="px-5 py-3 text-muted">{l.type}</td>
+                    <td className="px-5 py-3 text-muted">{t(`leases.type.${l.type}` as MessageKey)}</td>
                     {/* Dates were printed as the API's raw ISO strings; they
                         now format per locale. */}
                     <td className="px-5 py-3 text-muted">{date(l.start_date)}</td>
                     <td className="px-5 py-3 text-muted">{l.end_date ? date(l.end_date) : t('common.none')}</td>
-                    <td className="px-5 py-3"><Badge tone="success">{l.status}</Badge></td>
+                    <td className="px-5 py-3"><Badge tone="success">{t(`leases.status.${l.status}` as MessageKey)}</Badge></td>
                     <td className="px-5 py-3">
                       {(() => {
                         const a = agreements[l.id];
@@ -176,7 +271,7 @@ export default function LeasesPage() {
                   )}
                 </Fragment>
               ))}
-              {rows.length === 0 && <tr><td colSpan={8}><EmptyState>{t('leases.empty')}</EmptyState></td></tr>}
+              {rows.length === 0 && <tr><td colSpan={8}><EmptyState>{expiring ? t('leases.filter.none', { days: expiring }) : t('leases.empty')}</EmptyState></td></tr>}
             </tbody>
           </table>
         </div>

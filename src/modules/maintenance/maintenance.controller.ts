@@ -34,6 +34,14 @@ export class MaintenanceController {
   }
 
   // ---- Manager ----
+  /** Open and assigned jobs, with where they are — the dashboard's "Open jobs". */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('vendor_owner', 'property_manager')
+  @Get('tickets/open')
+  open() {
+    return this.service.openTickets();
+  }
+
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('vendor_owner', 'property_manager')
   @Get('tickets')

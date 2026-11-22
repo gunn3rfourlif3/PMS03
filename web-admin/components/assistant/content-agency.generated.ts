@@ -81,6 +81,17 @@ export const AGENCY_CONTENT: Record<string, AgencyEntryKeys> = {
     ],
     manualSection: "Properties & Units",
   },
+  "/maintenance": {
+    titleKey: 'assistant.staff.maintenance.title',
+    purposeKey: 'assistant.staff.maintenance.purpose',
+    questions: [
+      { qKey: 'assistant.staff.maintenance.q1', aKey: 'assistant.staff.maintenance.a1' },
+      { qKey: 'assistant.staff.maintenance.q2', aKey: 'assistant.staff.maintenance.a2' },
+      { qKey: 'assistant.staff.maintenance.q3', aKey: 'assistant.staff.maintenance.a3' },
+      { qKey: 'assistant.staff.maintenance.q4', aKey: 'assistant.staff.maintenance.a4' },
+    ],
+    manualSection: "Maintenance",
+  },
   "/leases": {
     titleKey: 'assistant.staff.leases.title',
     purposeKey: 'assistant.staff.leases.purpose',

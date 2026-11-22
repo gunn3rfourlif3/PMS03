@@ -150,6 +150,21 @@ Your buildings and the units in them.
 
 ---
 
+## Maintenance
+<!-- assistant: /maintenance -->
+
+The jobs still to be done: everything tenants have reported that is open or assigned, most urgent first, then oldest.
+
+**Where do these jobs come from?** Tenants report them from the tenant app, with a category, a description and a priority.
+
+**Which jobs are listed?** Only open and assigned ones. Resolved and closed jobs drop off the list. The dashboard's Open jobs figure counts exactly these.
+
+**How is the list ordered?** Urgent first, then high, medium and low; within each, the oldest first, so nothing waits unseen.
+
+**What do the figures at the top mean?** How many jobs are open, how many of them are urgent or high priority, and how long the oldest has been waiting.
+
+---
+
 ## Leases
 <!-- assistant: /leases -->
 

@@ -62,25 +62,33 @@ export class LeasingService {
    * callers and changing its shape would break them quietly. Ordered by unit
    * label, as `list()` is, so a page is a stable slice rather than a shuffle.
    */
-  async listPaged(opts: { limit?: number; offset?: number }): Promise<{
-    rows: unknown[]; total: number; limit: number; offset: number;
+  async listPaged(opts: { limit?: number; offset?: number; expiringWithin?: number }): Promise<{
+    rows: unknown[]; total: number; limit: number; offset: number; rentTotal: number; expiringWithin: number | null;
   }> {
     const limit = Math.min(Math.max(Number(opts?.limit) || 50, 1), 200);
     const offset = Math.max(Number(opts?.offset) || 0, 0);
+    // "Ending within N days": the same rule the portfolio map uses for a lease
+    // to count as expiring (ends today or within the window, not already past).
+    const within = Number.isInteger(opts?.expiringWithin) && opts!.expiringWithin! > 0 && opts!.expiringWithin! <= 366
+      ? opts!.expiringWithin! : null;
+    const where = `l.status = 'active' AND l.deleted_at IS NULL${within !== null
+      ? ` AND l.end_date IS NOT NULL AND l.end_date >= current_date AND l.end_date <= current_date + ${within}` : ''}`;
     const mgr = this.tenant.getManager();
     const rows = await mgr.query(`
       SELECT l.id, u.label AS unit, l.tenant_id, l.rent_amount, l.type, l.status, l.start_date, l.end_date, l.escalation
       FROM leases l JOIN units u ON u.id = l.unit_id
-      WHERE l.status = 'active' AND l.deleted_at IS NULL
-      ORDER BY u.label
+      WHERE ${where}
+      ORDER BY ${within !== null ? 'l.end_date, u.label' : 'u.label'}
       LIMIT $1 OFFSET $2;
     `, [limit, offset]);
-    const [{ count }] = await mgr.query(`
-      SELECT count(*)::int AS count
+    // Totals over EVERY matching lease, not the page: the tiles above the list
+    // used to add up the 50 rows on screen and call it the agency's rent roll.
+    const [{ count, rent }] = await mgr.query(`
+      SELECT count(*)::int AS count, COALESCE(SUM(l.rent_amount), 0)::float8 AS rent
       FROM leases l JOIN units u ON u.id = l.unit_id
-      WHERE l.status = 'active' AND l.deleted_at IS NULL;
+      WHERE ${where};
     `);
-    return { rows, total: Number(count), limit, offset };
+    return { rows, total: Number(count), limit, offset, rentTotal: Number(rent), expiringWithin: within };
   }
 
   /** Renew a lease: apply an escalation % to rent and extend the term. Keeps a history. */

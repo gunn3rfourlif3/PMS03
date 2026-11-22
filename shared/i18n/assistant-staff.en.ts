@@ -107,6 +107,17 @@ export const assistantStaffEn = {
   "assistant.staff.properties.a11": "Units whose status is occupied, out of all units: for the whole portfolio at the top, and for each property as a percentage beside its name. It goes by the status you set, not by leases.",
   "assistant.staff.properties.q12": "Can I record a property's address?",
   "assistant.staff.properties.a12": "Not on this screen yet.",
+  // Maintenance
+  "assistant.staff.maintenance.title": "Maintenance",
+  "assistant.staff.maintenance.purpose": "The jobs still to be done: everything tenants have reported that is open or assigned, most urgent first, then oldest.",
+  "assistant.staff.maintenance.q1": "Where do these jobs come from?",
+  "assistant.staff.maintenance.a1": "Tenants report them from the tenant app, with a category, a description and a priority.",
+  "assistant.staff.maintenance.q2": "Which jobs are listed?",
+  "assistant.staff.maintenance.a2": "Only open and assigned ones. Resolved and closed jobs drop off the list. The dashboard's Open jobs figure counts exactly these.",
+  "assistant.staff.maintenance.q3": "How is the list ordered?",
+  "assistant.staff.maintenance.a3": "Urgent first, then high, medium and low; within each, the oldest first, so nothing waits unseen.",
+  "assistant.staff.maintenance.q4": "What do the figures at the top mean?",
+  "assistant.staff.maintenance.a4": "How many jobs are open, how many of them are urgent or high priority, and how long the oldest has been waiting.",
   // Leases
   "assistant.staff.leases.title": "Leases",
   "assistant.staff.leases.purpose": "Your active leases: put a tenant into a unit, send the lease for signing, and renew.",
