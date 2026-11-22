@@ -65,7 +65,7 @@
   "people": {
     "$comment": "Staff and the two app logins. Every address in this world is on `agency.emailDomain` — Mailpit intercepts by SMTP host, not by domain, so it catches them all, and one domain means nothing on screen says Locare during a white-label demo. The ones marked `watch` are the mailboxes opened on screen.",
     "staff": [
-      { "name": "Celeste Marais", "email": "yash@midnightmasquerade.demo", "role": "vendor_owner" },
+      { "name": "Yash", "email": "yash@midnightmasquerade.demo", "role": "vendor_owner" },
       { "name": "Thabo Nkosi", "email": "thabo@midnightmasquerade.demo", "role": "property_manager" },
       { "name": "Riaan de Villiers", "email": "riaan@midnightmasquerade.demo", "role": "property_manager" }
     ],

@@ -122,7 +122,7 @@ make the white-label point.
 
 | Who | Email | What they see |
 |---|---|---|
-| Celeste Marais — agency owner | `yash@midnightmasquerade.demo` | Everything. Start here. |
+| Yash — agency owner | `yash@midnightmasquerade.demo` | Everything. Start here. |
 | Thabo Nkosi — property manager | `thabo@midnightmasquerade.demo` | Day-to-day management, no company settings |
 | Riaan de Villiers — property manager | `riaan@midnightmasquerade.demo` | Same as Thabo |
 | Sipho Dlamini — tenant | `tenant@midnightmasquerade.demo` | The tenant app. Lives at Masquerade Heights 304 |
