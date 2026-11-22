@@ -12,10 +12,10 @@
  * agency's own colour actually shows up.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Check, RefreshCw } from 'lucide-react';
+import { Check, Loader2, RefreshCw } from 'lucide-react';
 import { api, auth } from '@/lib/api';
 import { Button, EmptyState, Modal } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
@@ -59,31 +59,65 @@ export default function Dashboard() {
   const [confirmRun, setConfirmRun] = useState(false);
   const [run, setRun] = useState<null | { period: string; done: number; total: number; amount: number; state: 'running' | 'done' | 'slow' }>(null);
 
-  const load = useCallback(async () => {
-    setErr('');
+  // Two kinds of figure, loaded separately. The BOOK (rent roll, arrears, the
+  // portfolio) does not depend on the month and is the slow part; the MONTH
+  // (collected and billed, and last month's for the change) is two small
+  // queries. Changing the month used to reload everything — on every
+  // keystroke in the month box — so a month change waited on the portfolio.
+  const [monthLoading, setMonthLoading] = useState(false);
+  const monthSeq = useRef(0);
+
+  const loadMonth = useCallback(async (p: string) => {
+    const seq = ++monthSeq.current;
+    setMonthLoading(true);
+    try {
+      // The previous period only works out the change; a brand-new agency has
+      // no previous month, and that must not blank the card.
+      const [col, prev] = await Promise.all([
+        api.collection(p),
+        api.collection(previousPeriod(p)).catch(() => null),
+      ]);
+      if (seq !== monthSeq.current) return; // a newer month was asked for meanwhile
+      setCollection(col); setPrevious(prev);
+    } catch (e: any) {
+      if (seq === monthSeq.current) setErr(e.message);
+    } finally {
+      if (seq === monthSeq.current) setMonthLoading(false);
+    }
+  }, []);
+
+  const loadBook = useCallback(async () => {
     setLoading(true);
     try {
-      // The previous period is fetched only to work out the delta. It is
-      // allowed to fail on its own — a brand-new agency has no September, and
-      // that must not blank the whole dashboard.
-      const [rr, ar, col, port, prev] = await Promise.all([
+      const [rr, ar, port] = await Promise.all([
         api.rentRoll(),
         api.arrears(),
-        api.collection(period),
         api.portfolioState().catch(() => null),
-        api.collection(previousPeriod(period)).catch(() => null),
       ]);
-      setRentRoll(rr); setArrears(ar); setCollection(col);
-      setPortfolio(port); setPrevious(prev);
+      setRentRoll(rr); setArrears(ar); setPortfolio(port);
     } catch (e: any) { setErr(e.message); }
     finally { setLoading(false); }
-  }, [period]);
+  }, []);
+
+  /** Everything: first open, Refresh, and after a billing run or a payment. */
+  const load = useCallback(async () => {
+    setErr('');
+    await Promise.all([loadBook(), loadMonth(period)]);
+  }, [loadBook, loadMonth, period]);
 
   useEffect(() => {
     if (!auth.get()) { router.replace('/login'); return; }
     setReady(true);
-    void load();
-  }, [router, load]);
+    void loadBook();
+  }, [router, loadBook]);
+
+  // The month: only once it is a whole month, and after a short pause, so
+  // typing "2026-10" asks once rather than for "2026-1" on the way.
+  useEffect(() => {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return;
+    const h = setTimeout(() => void loadMonth(period), 300);
+    return () => clearTimeout(h);
+  }, [period, loadMonth]);
 
   // Leases that a run would bill: the active ones on the rent roll.
   const expected = rentRoll.length;
@@ -198,7 +232,8 @@ export default function Dashboard() {
             className="input !w-32"
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
-            onBlur={() => void load()}
+            maxLength={7}
+            placeholder="YYYY-MM"
           />
           <Button variant="ghost" onClick={() => void load()} aria-label={t('dashboard.refresh')}>
             <RefreshCw size={15} />
@@ -297,6 +332,7 @@ export default function Dashboard() {
                 {t('dashboard.deltaOnPrevious', { pct: '', period: previousPeriod(period) }).trim()}</>
             : t('dashboard.ofBilled', { amount: money(billed) })}
           fill={pct(collected, billed)}
+          loading={monthLoading}
         />
         <Tile
           label={t('dashboard.outstandingTotal')}
@@ -419,15 +455,20 @@ export default function Dashboard() {
 }
 
 /** Sample tile: micro-label, 30px figure, one-line note, ratio bar. */
-function Tile({ label, value, note, fill, tone, href }: {
+function Tile({ label, value, note, fill, tone, href, loading }: {
   label: string; value: string; note?: React.ReactNode; fill: number; tone?: 'warn';
   /** Where the figure's list lives. The whole tile becomes the link. */
   href?: string;
+  /** The figure is being fetched: a spinner by the label, the old figure dimmed. */
+  loading?: boolean;
 }) {
   const body = (
     <>
-      <p className="eyebrow mb-2.5">{label}</p>
-      <div className="dash-fig text-[30px] leading-[1.05] tracking-[-0.035em]">{value}</div>
+      <p className="eyebrow mb-2.5 flex items-center gap-1.5" aria-busy={loading || undefined}>
+        {label}
+        {loading && <Loader2 size={13} className="animate-spin text-brand motion-reduce:animate-none" aria-hidden />}
+      </p>
+      <div className={`dash-fig text-[30px] leading-[1.05] tracking-[-0.035em] transition-opacity ${loading ? 'opacity-40' : ''}`}>{value}</div>
       {note && <div className="mt-1.5 text-[12.5px] text-muted">{note}</div>}
       <div className="mt-3 h-1.5 overflow-hidden rounded-full" style={{ background: 'color-mix(in srgb, var(--ink) 8%, transparent)' }}>
         <i className="block h-full rounded-full" style={{
