@@ -1814,4 +1814,7 @@ export const en = {
 
   // ── Demo-page strings moved out of components (Mandarin pass) ──
   'noAccess.retry': 'Try again',
+
+  // ── Demo-page strings moved out of components (Mandarin pass) ──
+  'dashboard.loading': 'Loading {month}…',
 } as const;

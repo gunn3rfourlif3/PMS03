@@ -48,6 +48,9 @@ export default function Dashboard() {
   const [portfolio, setPortfolio] = useState<any>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // Five requests feed the dashboard and the portfolio one is slow on a large
+  // book; until they land the tiles would read as zeros, so say it is loading.
+  const [loading, setLoading] = useState(true);
   // A bill run is queued, then generated in the background: `run` follows it
   // from the click to the last invoice so the button never looks idle while
   // hundreds of invoices are being written and emailed.
@@ -57,6 +60,7 @@ export default function Dashboard() {
 
   const load = useCallback(async () => {
     setErr('');
+    setLoading(true);
     try {
       // The previous period is fetched only to work out the delta. It is
       // allowed to fail on its own — a brand-new agency has no September, and
@@ -71,6 +75,7 @@ export default function Dashboard() {
       setRentRoll(rr); setArrears(ar); setCollection(col);
       setPortfolio(port); setPrevious(prev);
     } catch (e: any) { setErr(e.message); }
+    finally { setLoading(false); }
   }, [period]);
 
   useEffect(() => {
@@ -208,6 +213,20 @@ export default function Dashboard() {
       </div>
 
       {err && <div className="mb-3.5 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err}</div>}
+
+      {loading && !run && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-3.5 rounded-xl border border-line px-4 py-3 text-sm"
+          style={{ background: 'color-mix(in srgb, var(--brand) 8%, transparent)' }}
+        >
+          <span className="text-ink">{t('dashboard.loading', { month: periodLabel })}</span>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: 'color-mix(in srgb, var(--ink) 10%, transparent)' }}>
+            <div className="bar-indeterminate h-full w-2/5 rounded-full bg-brand" />
+          </div>
+        </div>
+      )}
 
       {run && (
         <div

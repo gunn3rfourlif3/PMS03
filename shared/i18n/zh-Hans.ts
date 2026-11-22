@@ -862,4 +862,8 @@ export const zhHans: Catalogue = {
   // ── Demo pages: Settings, Billing, Owners, Bank statement, Payments, Reports,
   //    Import lease, Portfolio map, login. Same caveat as the header: unreviewed.
   'noAccess.retry': '重试',
+
+  // ── Demo pages: Settings, Billing, Owners, Bank statement, Payments, Reports,
+  //    Import lease, Portfolio map, login. Same caveat as the header: unreviewed.
+  'dashboard.loading': '正在加载 {month}…',
 };

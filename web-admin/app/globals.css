@@ -393,3 +393,11 @@
 @media (prefers-reduced-motion: reduce) {
   .gods-eye-drift { animation: none; transform: rotateX(-22deg) rotateY(-26deg); }
 }
+
+/* A progress bar with no count to show (the dashboard loading): a segment
+   sweeps across. With reduced motion it holds still and pulses instead. */
+@keyframes bar-sweep { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+.bar-indeterminate { animation: bar-sweep 1.15s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .bar-indeterminate { animation: none; width: 100%; opacity: .55; }
+}
