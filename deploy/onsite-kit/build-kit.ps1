@@ -139,7 +139,15 @@ $envLines = @(
   "DEMO_CONSOLE=$(if ($NoDemoConsole) { '' } else { '1' })",
   "SMTP_FROM=$email",
   "SMTP_FROM_NAME=$agency",
-  'HTTP_PORT=80'
+  'HTTP_PORT=80',
+  '',
+  '# Real email: fill these in to send through the agency''s mail server, then',
+  '# run stop.ps1, start.ps1 and test-email.ps1. Left empty, mail goes to Mailpit',
+  '# (http://localhost:8025, this machine only). A $ in the password is written $$.',
+  'SMTP_HOST=',
+  'SMTP_PORT=',
+  'SMTP_USER=',
+  'SMTP_PASS='
 )
 [System.IO.File]::WriteAllLines((Join-Path $Out '.env'), [string[]]$envLines, (New-Object System.Text.UTF8Encoding $false))
 

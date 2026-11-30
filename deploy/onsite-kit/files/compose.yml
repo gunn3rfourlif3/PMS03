@@ -61,9 +61,16 @@ services:
       CORS_ORIGINS: http://localhost
       DEPLOYMENT_PROFILE: ${DEPLOYMENT_PROFILE:-onsite_backoffice}
       OTP_CHANNEL: email
-      SMTP_HOST: mailpit
-      SMTP_PORT: 1025
-      SMTP_SECURE: "false"
+      # Outgoing mail. Unset = Mailpit, the inbox at http://localhost:8025 on
+      # this machine only. Set these in .env to send through the agency's own
+      # mail server instead (see README.txt, "Sending real email"); check with
+      # test-email.ps1. SMTP_SECURE empty = decided by port (465 = TLS).
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_SERVERNAME: ${SMTP_SERVERNAME:-}
       SMTP_FROM: ${SMTP_FROM:-no-reply@locare.local}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-}
       PAYMENT_PROVIDER: ""

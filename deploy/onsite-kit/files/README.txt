@@ -24,6 +24,21 @@ Using it
   Back office:   http://localhost   (other office PCs: http://<this machine's name>)
   Sign-in codes: http://localhost:8025   (emails land here, on this machine only)
 
+Sending real email (sign-in codes to staff, invoices and quotes to tenants)
+  Out of the box every email lands in Mailpit (http://localhost:8025), on this
+  machine only. To send through the agency's own mail server:
+    1. Open C:\Locare\.env in Notepad and fill in:
+         SMTP_HOST=   the outgoing server, e.g. smtp.office365.com
+         SMTP_PORT=   587 (or 465)
+         SMTP_USER=   the mailbox it signs in as
+         SMTP_PASS=   its password or app password (write any $ as $$)
+         SMTP_FROM=   the address mail is sent from (usually the same mailbox)
+    2. Run stop.ps1, then start.ps1.
+    3. Run:  powershell -ExecutionPolicy Bypass -File C:\Locare\test-email.ps1 -To you@example.com
+       It says OK or tells you what the server refused.
+  Only do this with real tenant data loaded: with demo data, invoices would go
+  to made-up addresses. To go back to Mailpit, empty SMTP_HOST and restart.
+
 Updating
   Run update.ps1 from the NEW kit. It backs up first, keeps the data and keys.
 

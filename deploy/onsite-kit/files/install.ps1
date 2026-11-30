@@ -51,7 +51,7 @@ Ok 'images.tar and data.dump match kit.json'
 
 Step "Copy scripts and settings to $InstallDir"
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-foreach ($f in 'compose.yml', 'Caddyfile', 'setup-app-role.sql', 'common.ps1', 'start.ps1', 'stop.ps1', 'backup.ps1', 'update.ps1', 'README.txt', 'kit.json', '.env') {
+foreach ($f in 'compose.yml', 'Caddyfile', 'setup-app-role.sql', 'common.ps1', 'start.ps1', 'stop.ps1', 'backup.ps1', 'update.ps1', 'test-email.ps1', 'README.txt', 'kit.json', '.env') {
   Copy-Item (Join-Path $Kit $f) (Join-Path $InstallDir $f) -Force
 }
 Ok 'copied'

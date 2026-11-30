@@ -24,10 +24,15 @@ Step 'Load the new images'
 docker load -i (Join-Path $Kit 'images.tar'); Check 'docker load'
 
 Step 'New scripts and settings (secrets kept)'
-foreach ($f in 'compose.yml', 'Caddyfile', 'setup-app-role.sql', 'common.ps1', 'start.ps1', 'stop.ps1', 'backup.ps1', 'update.ps1', 'README.txt', 'kit.json') {
+foreach ($f in 'compose.yml', 'Caddyfile', 'setup-app-role.sql', 'common.ps1', 'start.ps1', 'stop.ps1', 'backup.ps1', 'update.ps1', 'test-email.ps1', 'README.txt', 'kit.json') {
   Copy-Item (Join-Path $Kit $f) (Join-Path $InstallDir $f) -Force
 }
 Set-EnvValue $envFile 'KIT_TAG' $manifest.tag
+# Mail settings arrived after the first kits: add the empty keys so the
+# README's "Sending real email" steps have lines to fill in.
+foreach ($k in 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS') {
+  if ($null -eq (Get-EnvValue $envFile $k)) { Set-EnvValue $envFile $k '' }
+}
 Ok "KIT_TAG=$($manifest.tag)"
 
 Step 'Migrate and restart'
