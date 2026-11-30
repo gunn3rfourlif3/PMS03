@@ -1,0 +1,87 @@
+# Locare on-site install. Runs from pre-built images only: there is no source
+# code on this machine. Started by install.ps1 / start.ps1 with --env-file .env.
+#
+# One address for staff: http://localhost (or this machine's name or IP on the
+# office network). Caddy sends /api to the API and everything else to the back
+# office, so the browser never needs to know a second port.
+#
+# Postgres and Redis publish no ports: nothing outside Docker can reach them.
+
+name: locare
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["${HTTP_PORT:-80}:80"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on: [web, api]
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: pms
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U pms"], interval: 5s, timeout: 5s, retries: 20 }
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 5s, retries: 20 }
+
+  # Every email the system sends lands here and goes nowhere else: sign-in
+  # codes, invoices. Inbox at http://localhost:8025 (this machine only).
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports: ["127.0.0.1:8025:8025"]
+
+  api:
+    image: locare-api:${KIT_TAG:?set KIT_TAG}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # The app signs in as pms_app so row-level security applies; pms owns the
+      # schema and runs migrations.
+      DATABASE_URL: postgres://pms_app:pms_app@postgres:5432/pms
+      MIGRATION_DATABASE_URL: postgres://pms:${POSTGRES_PASSWORD}@postgres:5432/pms
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      PII_ENCRYPTION_KEY: ${PII_ENCRYPTION_KEY:?set PII_ENCRYPTION_KEY}
+      CORS_ORIGINS: http://localhost
+      DEPLOYMENT_PROFILE: ${DEPLOYMENT_PROFILE:-onsite_backoffice}
+      OTP_CHANNEL: email
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_SECURE: "false"
+      SMTP_FROM: ${SMTP_FROM:-no-reply@locare.local}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-}
+      PAYMENT_PROVIDER: ""
+      PAYOUT_PROVIDER: ""
+      PUBLIC_API_BASE: /api
+      MEDIA_DIR: /data/media
+      DOCUMENT_AI_PROVIDER: heuristic
+      CHROMIUM_PATH: /usr/bin/chromium-browser
+    volumes: [mediadata:/data/media]
+
+  web:
+    image: locare-web:${KIT_TAG:?set KIT_TAG}
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      DEPLOYMENT_PROFILE: ${DEPLOYMENT_PROFILE:-onsite_backoffice}
+      DEPLOYMENT_THEME: ${DEPLOYMENT_THEME:-}
+      DEPLOYMENT_LOCALE: ${DEPLOYMENT_LOCALE:-}
+      DEMO_CONSOLE: ${DEMO_CONSOLE:-}
+
+volumes: { pgdata: {}, redisdata: {}, mediadata: {} }

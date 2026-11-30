@@ -19,6 +19,9 @@ ENV CHROMIUM_PATH=/usr/bin/chromium-browser
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
+# Source maps point back at the TypeScript and are not needed at runtime. Left
+# out so an image installed on a client's machine carries compiled code only.
+RUN find dist -name '*.map' -delete
 EXPOSE 3000
 # Liveness probe hits the public health endpoint.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s \

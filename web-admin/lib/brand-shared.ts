@@ -40,7 +40,10 @@ const APP_LABELS = new Set(['tenant', 'landlord', 'app', 'www', 'rentals']);
  */
 export function brandKeyFromHost(rawHost: string): string {
   const host = (rawHost || '').split(':')[0].toLowerCase();
-  if (!host || host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host)) return VENDOR_SLUG;
+  // localhost, an IP, or a single-label LAN name (http://mm-server): none can
+  // be an agency's domain, so they are this install's own agency. Matters on
+  // an on-site server, where staff reach it by machine name.
+  if (!host || host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host) || !host.includes('.')) return VENDOR_SLUG;
   const labels = host.split('.');
   return labels.length > 2 && APP_LABELS.has(labels[0]) ? labels.slice(1).join('.') : host;
 }

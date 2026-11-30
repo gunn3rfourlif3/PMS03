@@ -1,0 +1,19 @@
+# Plain HTTP on port 80, for the office network. No certificates: this machine
+# is not on the internet.
+{
+	auto_https off
+}
+
+:80 {
+	encode gzip
+	# The back office's own favicon route, not the API's.
+	handle /api/icon* {
+		reverse_proxy web:3001
+	}
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		reverse_proxy web:3001
+	}
+}

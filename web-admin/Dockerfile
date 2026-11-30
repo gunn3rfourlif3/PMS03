@@ -32,6 +32,11 @@ COPY docs/manuals/ /app/docs/manuals/
 # API base is baked into the client bundle at build time.
 ARG NEXT_PUBLIC_API_BASE=http://localhost:3000/api
 ENV NEXT_PUBLIC_API_BASE=$NEXT_PUBLIC_API_BASE
+# The agency a localhost / IP / single-label host resolves to. Only an on-site
+# install sets it; the default is lib/brand-shared.ts's own, so a build that
+# does not pass it behaves exactly as before.
+ARG NEXT_PUBLIC_VENDOR_SLUG=dantalan
+ENV NEXT_PUBLIC_VENDOR_SLUG=$NEXT_PUBLIC_VENDOR_SLUG
 RUN npm run build
 
 # Fail the BUILD, not the container, if the entrypoint is not where the runtime
