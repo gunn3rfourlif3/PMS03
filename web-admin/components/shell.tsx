@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, Building2, Tags, ClipboardList, ClipboardCheck, CalendarClock, Users, Wrench, BarChart3, FileText, KeyRound, Settings as SettingsIcon, LogOut, Menu, X, Bell, MessageSquare, LayoutGrid, Receipt, Landmark, FileUp, Handshake, Columns3, Activity, Trophy, CreditCard, Banknote, Rocket, Megaphone, FileSpreadsheet, ShieldCheck , Gauge, Globe2, UserCog, Hammer, ReceiptText } from 'lucide-react';
+import { LayoutDashboard, Building2, Tags, ClipboardList, ClipboardCheck, CalendarClock, Users, Wrench, BarChart3, FileText, KeyRound, Settings as SettingsIcon, LogOut, Menu, X, Bell, MessageSquare, LayoutGrid, Receipt, Landmark, FileUp, Handshake, Columns3, Activity, Trophy, CreditCard, Banknote, Rocket, Megaphone, FileSpreadsheet, ShieldCheck , Gauge, Globe2, UserCog, Hammer, ReceiptText, FilePen } from 'lucide-react';
 import { auth, api, actorFromToken, isPlatformAdmin } from '@/lib/api';
 import { useBrand } from './brand-provider';
 import { isPlatformHost } from '@/lib/branding';
@@ -28,6 +28,7 @@ const NAV: readonly NavItem[] = [
   { href: '/lease-parsing', key: 'nav.leaseParsing', icon: FileUp },
   { href: '/payments', key: 'nav.payments', icon: Receipt },
   { href: '/invoices', key: 'nav.invoices', icon: ReceiptText },
+  { href: '/quotes', key: 'nav.quotes', icon: FilePen },
   { href: '/statements', key: 'nav.statements', icon: Banknote },
   { href: '/listings', key: 'nav.listings', icon: Tags, requires: 'publicListings' as const },
   { href: '/applications', key: 'nav.applications', icon: ClipboardList, requires: 'publicListings' as const },

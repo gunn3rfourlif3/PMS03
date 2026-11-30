@@ -12,6 +12,13 @@ export interface InvoiceLineItem {
   amount: number;
   /** Once-off lines only: VAT was charged on this line (the tax line sums them). */
   vatable?: boolean;
+  /** Once-off and quote lines: quantity × rate = amount (net, before VAT). */
+  quantity?: number;
+  rate?: number;
+  /** 'standard' | 'zero' | 'exempt' | 'none' — see invoice-calc.ts VatType. */
+  vatType?: string;
+  /** From the agency's item list, when the line was picked from it. */
+  itemCode?: string;
   /**
    * On a tax line only: the agency's VAT number at the moment of issue. Stored
    * on the invoice, not looked up when it is shown — a tax invoice states the

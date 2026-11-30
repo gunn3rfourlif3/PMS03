@@ -12,6 +12,9 @@ import { DepositController } from './deposit.controller';
 import { VatSettingsService } from './vat-settings.service';
 import { BankingSettingsController, InvoicingSettingsController, VatSettingsController } from './vat-settings.controller';
 import { InvoicesController } from './invoices.controller';
+import { QuotesController } from './quotes.controller';
+import { QuotesService } from './quotes.service';
+import { InvoiceItemsController } from './items.controller';
 import { BillingProcessor } from './billing.processor';
 import { BillingScheduler } from './billing.scheduler';
 import { Invoice } from './invoice.entity';
@@ -32,7 +35,7 @@ import { QUEUE_BILLING } from '@common/queue/queue.constants';
     PaymentModule,
     SubscriptionsModule,
   ],
-  controllers: [BillingController, PaymentController, DepositController, VatSettingsController, InvoicingSettingsController, BankingSettingsController, InvoicesController],
+  controllers: [BillingController, PaymentController, DepositController, VatSettingsController, InvoicingSettingsController, BankingSettingsController, InvoicesController, QuotesController, InvoiceItemsController],
   providers: [
     BillingService,
     InvoiceService,
@@ -42,6 +45,7 @@ import { QUEUE_BILLING } from '@common/queue/queue.constants';
     BillingProcessor,
     BillingScheduler,
     VatSettingsService,
+    QuotesService,
   ],
   exports: [InvoiceService, PaymentService, DepositService],
 })

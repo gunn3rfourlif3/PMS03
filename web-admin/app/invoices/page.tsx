@@ -71,7 +71,7 @@ export default function InvoicesPage() {
   return (
     <div>
       <PageHeader title={t('invoices.title')} subtitle={t('invoices.subtitle')}
-        action={<Link href="/invoices/new"><Button><Plus size={16} /> {t('invoices.new')}</Button></Link>} />
+        action={<><Link href="/invoices/items"><Button variant="ghost">{t('items.manage')}</Button></Link><Link href="/invoices/new"><Button><Plus size={16} /> {t('invoices.new')}</Button></Link></>} />
       {err && <div className="mb-4 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err}</div>}
       {note && <div className="mb-4 rounded-xl px-3 py-2 text-sm text-brand" style={{ background: 'color-mix(in srgb, var(--brand) 12%, transparent)' }}>{note}</div>}
 

@@ -124,7 +124,7 @@ export class InvoiceService {
     );
     if (!lease) throw new NotFoundException('Lease not found');
 
-    const wantsVat = checked.lines.some((l) => l.vat);
+    const wantsVat = checked.lines.some((l) => l.vatType === 'standard');
     const vatSettings = wantsVat ? await this.vatSettings.get() : null;
     if (wantsVat && !vatSettings?.registered) {
       throw new BadRequestException('VAT can only be charged once your agency is VAT-registered (Settings → VAT).');

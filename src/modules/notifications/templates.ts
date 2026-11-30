@@ -8,7 +8,7 @@ import { EmailBrand } from '@common/email/email-brand';
  * identifiers referenced by domain events.
  */
 export type TemplateKey =
-  | 'RENT_INVOICE_ISSUED' | 'INVOICE_ISSUED' | 'ARREARS_REMINDER' | 'PAYMENT_RECEIVED' | 'RENT_OVERDUE'
+  | 'RENT_INVOICE_ISSUED' | 'INVOICE_ISSUED' | 'ARREARS_REMINDER' | 'QUOTE_SENT' | 'PAYMENT_RECEIVED' | 'RENT_OVERDUE'
   | 'DEBIT_ORDER_STOPPED' | 'DEBIT_ORDER_STOPPED_AGENCY';
 
 export interface Template {
@@ -147,6 +147,42 @@ function arrearsReminderEmail(p: Record<string, unknown>, brand: EmailBrand): Em
   };
 }
 
+/** A quote, with its PDF attached by the processor. Same layout as an invoice email. */
+function quoteEmail(p: Record<string, unknown>, brand: EmailBrand): EmailOptions | null {
+  const items = Array.isArray(p.lines) ? (p.lines as InvoiceEmailLine[]) : null;
+  if (!items || items.length === 0) return null;
+  const tax = items.find((l) => l.kind === 'tax');
+  const charges = items.filter((l) => l.kind !== 'tax');
+  const subtotal = charges.reduce((s, l) => s + Number(l.amount), 0);
+  const total = items.reduce((s, l) => s + Number(l.amount), 0);
+  const unit = String(p.unitLabel ?? '');
+  const prop = String(p.propertyName ?? '');
+  const where = unit && prop && unit.startsWith(prop) ? unit : [prop, unit].filter(Boolean).join(', ');
+  const rate = tax && subtotal > 0 ? Math.round((Number(tax.amount) / subtotal) * 100) : 0;
+  const qty = (l: any) => (l.quantity && Number(l.quantity) !== 1 ? `${Number(l.quantity)} × ${zar(l.rate)} · ` : '');
+  return {
+    eyebrow: 'Quotation',
+    preheader: `${zar(total)} · valid until ${dateLabel(p.validUntil)}`,
+    heading: `Quote ${String(p.number ?? '')}`.trim(),
+    paragraphs: [
+      `Hi ${p.name || 'there'},`,
+      `Here is our quote${where ? ` for ${where}` : ''}. The PDF is attached, and it is valid until ${dateLabel(p.validUntil)}.`,
+      'To accept it, simply reply to this email.',
+    ],
+    invoice: {
+      amountDue: zar(total),
+      dueLabel: `Valid until ${dateLabel(p.validUntil)}`,
+      meta: [{ label: 'Quote no.', value: String(p.number ?? '') }, { label: 'Date', value: dateLabel(p.issuedOn) }].filter((m) => m.value),
+      lines: charges.map((l) => ({ description: `${qty(l)}${l.description}`, amount: zar(l.amount) })),
+      subtotal: zar(subtotal),
+      vat: { label: `VAT (${rate}%)`, amount: zar(tax ? tax.amount : 0) },
+      total: zar(total),
+    },
+    buttons: [],
+    footerNote: brand.contact?.email ? `Questions about this quote? Email ${brand.contact.email}.` : undefined,
+  };
+}
+
 export const TEMPLATES: Record<TemplateKey, Template> = {
   RENT_INVOICE_ISSUED: {
     key: 'RENT_INVOICE_ISSUED',
@@ -160,6 +196,13 @@ export const TEMPLATES: Record<TemplateKey, Template> = {
       urlKey: 'invoiceUrl',
     },
     buildEmail: rentInvoiceEmail,
+  },
+  QUOTE_SENT: {
+    key: 'QUOTE_SENT',
+    defaultChannels: ['email'],
+    subject: 'Quote {{number}}',
+    body: 'Hi {{name}}, here is quote {{number}} for {{currency}} {{amount}}, valid until {{validUntil}}. The PDF is attached; reply to accept.',
+    buildEmail: quoteEmail,
   },
   ARREARS_REMINDER: {
     key: 'ARREARS_REMINDER',

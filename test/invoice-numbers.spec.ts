@@ -26,39 +26,43 @@ describe('invoice numbers', () => {
   });
 });
 
-describe('once-off invoice lines', () => {
+describe('once-off invoice and quote lines', () => {
   const tax = new ZaVatTaxProfile();
 
   it('refuses empty, unnamed, zero, negative and fractional-cent lines', () => {
     expect(checkOnceOffLines([])).toEqual({ error: 'Add at least one line.' });
-    expect(checkOnceOffLines([{ description: ' ', amount: 10 }])).toEqual({ error: 'Line 1 needs a description.' });
-    expect(checkOnceOffLines([{ description: 'Key', amount: 0 }])).toEqual({ error: 'Line 1 needs an amount above zero.' });
-    expect(checkOnceOffLines([{ description: 'Key', amount: -5 }])).toEqual({ error: 'Line 1 needs an amount above zero.' });
-    expect(checkOnceOffLines([{ description: 'Key', amount: 10.005 }])).toEqual({ error: 'Line 1: use rands and cents (two decimals at most).' });
-    expect('error' in checkOnceOffLines(Array.from({ length: 21 }, () => ({ description: 'x', amount: 1 })))).toBe(true);
+    expect(checkOnceOffLines([{ description: ' ', quantity: 1, rate: 10 }])).toEqual({ error: 'Line 1 needs a description.' });
+    expect(checkOnceOffLines([{ description: 'Key', quantity: 1, rate: 0 }])).toEqual({ error: 'Line 1 needs a rate above zero.' });
+    expect(checkOnceOffLines([{ description: 'Key', quantity: 0, rate: 5 }])).toEqual({ error: 'Line 1 needs a quantity above zero.' });
+    expect(checkOnceOffLines([{ description: 'Key', quantity: 1, rate: 10.005 }])).toEqual({ error: 'Line 1: use rands and cents for the rate (two decimals at most).' });
+    expect('error' in checkOnceOffLines(Array.from({ length: 31 }, () => ({ description: 'x', quantity: 1, rate: 1 })))).toBe(true);
   });
 
-  it('cleans what it accepts; VAT only when ticked as exactly true', () => {
-    const r = checkOnceOffLines([{ description: '  Replacement   key ', amount: '350.5', vat: 'true' }]);
-    expect(r).toEqual({ lines: [{ description: 'Replacement key', amount: 350.5, vat: false }] });
+  it('cleans what it accepts; an unknown VAT type is no VAT', () => {
+    const r = checkOnceOffLines([{ description: '  Replacement   key ', quantity: '2', rate: '350.5', vatType: 'lots' }]);
+    expect(r).toEqual({ lines: [{ description: 'Replacement key', quantity: 2, rate: 350.5, vatType: 'none' }] });
   });
 
-  it('charges VAT on the ticked lines only and stays balanced', () => {
-    const { lineItems, total } = buildOnceOffInvoice(
-      [{ description: 'Damage to door', amount: 1200 }, { description: 'Admin fee', amount: 300, vat: true }],
+  it('prices quantity × rate and charges VAT on standard lines only', () => {
+    const { lineItems, total, subtotal, taxTotal } = buildOnceOffInvoice(
+      [
+        { description: 'Damage to door', quantity: 1, rate: 1200, vatType: 'exempt' },
+        { itemCode: 'CLEAN', description: 'Deep clean', quantity: 2, rate: 150, vatType: 'standard' },
+      ],
       tax, { vatNumber: '4123456789' },
     );
-    const vat = lineItems.find((l) => l.kind === 'tax')!;
-    expect(vat.amount).toBe(45);
-    expect(vat.vatNumber).toBe('4123456789');
-    expect(lineItems.filter((l) => l.vatable).map((l) => l.description)).toEqual(['Admin fee']);
+    expect(subtotal).toBe(1500);
+    expect(taxTotal).toBe(45);
     expect(total).toBe(1545);
+    const clean = lineItems.find((l) => l.itemCode === 'CLEAN')!;
+    expect(clean).toMatchObject({ amount: 300, quantity: 2, rate: 150, vatType: 'standard', vatable: true });
+    expect(lineItems.find((l) => l.kind === 'tax')!.vatNumber).toBe('4123456789');
   });
 
-  it('adds no VAT line without a tax profile', () => {
-    const { lineItems, total } = buildOnceOffInvoice([{ description: 'Cleaning', amount: 800, vat: true }], null);
+  it('drops a standard line to no VAT without a tax profile', () => {
+    const { lineItems, total } = buildOnceOffInvoice([{ description: 'Cleaning', quantity: 1, rate: 800, vatType: 'standard' }], null);
     expect(lineItems.some((l) => l.kind === 'tax')).toBe(false);
-    expect(lineItems[0].vatable).toBeUndefined();
+    expect(lineItems[0].vatType).toBe('none');
     expect(total).toBe(800);
   });
 });
@@ -85,8 +89,8 @@ describe('invoice document', () => {
     id: '3f9a2c71-0000-4000-8000-000000000000', number: 'MM-2026-000412', kind: 'once_off', period: '2026-11',
     issuedOn: '2026-11-30', dueDate: '2026-12-07', status: 'issued', total: 1545,
     lines: [
-      { kind: 'charge', description: 'Damage <door>', amount: 1200 },
-      { kind: 'charge', description: 'Admin fee', amount: 300, vatable: true },
+      { kind: 'charge', description: 'Damage <door>', amount: 1200, quantity: 1, rate: 1200, vatType: 'exempt' },
+      { kind: 'charge', description: 'Admin fee', amount: 300, quantity: 2, rate: 150, vatType: 'standard', vatable: true, itemCode: 'ADMIN' },
       { kind: 'tax', description: 'VAT @ 15%', amount: 45, vatNumber: '4123456789' },
     ],
     outstanding: 1545, otherOwing: 0, reference: 'RENT3F9A2C71',
@@ -103,6 +107,18 @@ describe('invoice document', () => {
     expect(html).toContain('RENT3F9A2C71');
     expect(html).toContain('VAT (15%)');
     expect(html).toContain('63227011177');
+  });
+
+  it('has Qty, Rate, VAT and Net amount columns, and renders a quote without payment details', () => {
+    const html = renderInvoiceHtml(doc);
+    expect(html).toContain('Net amount');
+    expect(html).toContain('Exempt');
+    expect(html).toContain('ADMIN');
+    const q = renderInvoiceHtml({ ...doc, docType: 'quote', validUntil: '2026-12-31', notes: 'Includes materials' });
+    expect(q).toContain('Quotation');
+    expect(q).toContain('31 December 2026');
+    expect(q).toContain('Includes materials');
+    expect(q).not.toContain('How to pay');
   });
 
   it('escapes what staff typed', () => {

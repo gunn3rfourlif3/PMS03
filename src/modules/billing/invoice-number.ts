@@ -43,7 +43,7 @@ export async function nextInvoiceNumber(manager: EntityManager, vendorId: string
  * agency created later gets one derived from its name on its first invoice,
  * stored so that renaming the agency never changes it.
  */
-async function invoicePrefix(manager: EntityManager, vendorId: string): Promise<string> {
+export async function invoicePrefix(manager: EntityManager, vendorId: string): Promise<string> {
   const [v] = await manager.query(
     `SELECT name, config->'invoicing'->>'numberPrefix' AS prefix FROM vendors WHERE id = $1`,
     [vendorId],
@@ -58,4 +58,20 @@ async function invoicePrefix(manager: EntityManager, vendorId: string): Promise<
     [vendorId, prefix],
   );
   return prefix;
+}
+
+/**
+ * Quote numbers: `MM-Q-2026-000012`. Same prefix as the agency's invoices, its
+ * own counter (quote_counters), so quoting never uses up invoice numbers.
+ */
+export async function nextQuoteNumber(manager: EntityManager, vendorId: string, at: Date = new Date()): Promise<string> {
+  const prefix = await invoicePrefix(manager, vendorId);
+  const year = saYear(at);
+  const [row] = await manager.query(
+    `INSERT INTO quote_counters (vendor_id, year, last) VALUES ($1, $2, 1)
+     ON CONFLICT (vendor_id, year) DO UPDATE SET last = quote_counters.last + 1, updated_at = now()
+     RETURNING last`,
+    [vendorId, year],
+  );
+  return `${prefix}-Q-${year}-${String(row.last).padStart(6, '0')}`;
 }

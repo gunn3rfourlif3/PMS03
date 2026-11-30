@@ -243,11 +243,13 @@ Every invoice your tenants receive: the monthly rent invoices from the bill run,
 
 **What is the invoice number?** Every invoice gets the next number for your agency and year, for example MM-2026-000412. Numbers run in order with no gaps and start again at 000001 each January.
 
-**How do I charge a tenant for something once?** Select **New invoice**, find the lease by unit, property or tenant, add a line for each charge with its amount, choose the due date and select **Issue invoice**. Ended leases are listed too, for damage found at move-out.
+**How do I charge a tenant for something once?** Select **New invoice**, find the lease by unit, property or tenant, add a line for each charge (item, description, quantity, rate and VAT), choose the due date and select **Issue invoice**. Ended leases are listed too, for damage found at move-out.
+
+**What is Items & rates?** Your list of things you charge for again and again, each with a default rate and VAT. Pick one on an invoice or quote line and the description, rate and VAT fill in; you can still change them. Items are deactivated, not deleted, because old invoices name them.
 
 **Can I change an invoice after issuing it?** No. An issued invoice is final, so check the lines and total before you confirm.
 
-**Can I charge VAT on a once-off invoice?** Only when your agency is VAT-registered in Settings. Then each line has a VAT tick, and VAT at 15% is added to the ticked lines only.
+**Can I charge VAT on a once-off invoice?** Each line has its own VAT: 15%, 0% (zero-rated), Exempt, or No VAT. 15% is only offered when your agency is VAT-registered in Settings.
 
 **Does the tenant get the invoice?** Yes, by email with the PDF attached, as soon as it is issued. If the lease has no tenant email, the invoice is still issued: download the PDF and send it yourself.
 
@@ -260,6 +262,27 @@ Every invoice your tenants receive: the monthly rent invoices from the bill run,
 **Where does the bank account on the invoice come from?** From Settings, under Bank account for rent. Only the agency owner can change it.
 
 **Who can issue invoices?** The owner, and users with the Billing runs area switched on.
+
+---
+
+## Quotes
+<!-- assistant: /quotes -->
+
+Prices you agree with a tenant before the work: repairs, cleaning, fees. A quote is not an invoice and posts nothing until it is converted.
+
+**How do I make a quote?** Select **New quote**, find the lease, add the lines (item, description, quantity, rate and VAT), set **Valid until**, add any notes and select **Save draft**. A draft can be edited or deleted.
+
+**How does the tenant get it?** Open the quote and select **Send to tenant**. They get an email with the PDF attached. If the lease has no tenant email it is marked sent, and you download the PDF and send it yourself.
+
+**What do the statuses mean?** Draft, Sent, Accepted, Declined, Expired (sent and past its valid-until date) and Invoiced.
+
+**How do I record the tenant's answer?** Select **Mark accepted** or **Mark declined**. A declined quote can still be marked accepted if they change their mind.
+
+**How do I bill an accepted quote?** Select **Convert to invoice** and choose the due date. A once-off invoice is issued with the same lines, numbered and emailed, and the quote shows which invoice it became. A quote can be converted once.
+
+**What is the quote number?** Your agency's prefix with a Q, the year and a running number, for example MM-Q-2026-000012. Quotes have their own numbering, separate from invoices.
+
+**Can I change a quote after sending it?** No. Make a new quote with the changes, and mark the old one declined.
 
 ---
 

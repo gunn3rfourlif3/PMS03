@@ -20,7 +20,7 @@ import { allowedChannels, NotificationPrefs } from './preferences';
 import { Notification } from './notification.entity';
 import { NotificationPreference } from './notification-preference.entity';
 import { NotifyInput } from './notifications.service';
-import { loadInvoiceDocument, renderInvoiceHtml } from '@modules/billing/invoice-document';
+import { loadInvoiceDocument, loadQuoteDocument, renderInvoiceHtml } from '@modules/billing/invoice-document';
 import { htmlToPdf } from '@common/pdf/html-to-pdf';
 
 /**
@@ -122,19 +122,22 @@ export class NotificationsProcessor extends WorkerHost {
    */
   private async invoicePdf(job: Job, input: NotifyInput): Promise<Array<{ filename: string; content: Buffer; contentType: string }> | undefined> {
     const invoiceId = typeof input.payload?.invoiceId === 'string' ? input.payload.invoiceId : '';
-    if (!invoiceId) return undefined;
-    const doc = await loadInvoiceDocument(this.tenant.getManager(), invoiceId);
+    const quoteId = typeof input.payload?.quoteId === 'string' ? input.payload.quoteId : '';
+    if (!invoiceId && !quoteId) return undefined;
+    const doc = invoiceId
+      ? await loadInvoiceDocument(this.tenant.getManager(), invoiceId)
+      : await loadQuoteDocument(this.tenant.getManager(), quoteId);
     if (!doc) {
       const last = job.attemptsMade + 1 >= (job.opts?.attempts ?? 1);
-      if (!last) throw new Error(`Invoice ${invoiceId} not visible yet; retrying for its PDF`);
-      this.logger.warn(`Invoice ${invoiceId} not found; emailing without the PDF`);
+      if (!last) throw new Error(`Document ${invoiceId || quoteId} not visible yet; retrying for its PDF`);
+      this.logger.warn(`Document ${invoiceId || quoteId} not found; emailing without the PDF`);
       return undefined;
     }
     try {
       const content = await htmlToPdf(renderInvoiceHtml(doc));
-      return [{ filename: `${doc.number || 'invoice'}.pdf`, content, contentType: 'application/pdf' }];
+      return [{ filename: `${doc.number || (quoteId ? 'quote' : 'invoice')}.pdf`, content, contentType: 'application/pdf' }];
     } catch (e: any) {
-      this.logger.error(`Invoice PDF failed for ${invoiceId}: ${e?.message ?? e}`);
+      this.logger.error(`PDF failed for ${invoiceId || quoteId}: ${e?.message ?? e}`);
       return undefined;
     }
   }

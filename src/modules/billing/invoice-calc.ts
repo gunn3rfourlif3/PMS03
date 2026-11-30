@@ -97,61 +97,98 @@ export function buildRentInvoice(
   return { lineItems, total };
 }
 
-export interface OnceOffLineInput {
-  description: string;
-  amount: number; // tax-exclusive, major units
-  vat?: boolean;
-}
+/**
+ * How a line is taxed. 'standard' is VAT at the profile's rate (15%) and needs
+ * a VAT-registered agency; 'zero' (zero-rated) and 'exempt' (e.g. residential
+ * rent, s12(c)) carry no VAT but are named on a tax invoice; 'none' is an
+ * agency that is not registered at all.
+ */
+export type VatType = 'standard' | 'zero' | 'exempt' | 'none';
+export const VAT_TYPES: readonly VatType[] = ['standard', 'zero', 'exempt', 'none'];
 
-export const ONCE_OFF_MAX_LINES = 20;
+/** One line of a once-off invoice or a quote: quantity × rate, its own VAT treatment. */
+export interface ChargeLineInput {
+  itemCode?: string;
+  description: string;
+  quantity: number;
+  rate: number;       // tax-exclusive, per unit, major units
+  vatType: VatType;
+}
+/** @deprecated name kept for callers; same shape. */
+export type OnceOffLineInput = ChargeLineInput;
+
+export const ONCE_OFF_MAX_LINES = 30;
 export const ONCE_OFF_MAX_AMOUNT = 10_000_000;
 
+const decimals = (n: number, d: number) => Math.abs(Math.round(n * 10 ** d) - n * 10 ** d) < 1e-6;
+
 /**
- * Check and normalise a once-off invoice's lines. Returns the reason it is
- * refused, in words staff can act on, or the cleaned lines. Pure, so the rules
- * are tested without a database.
+ * Check and normalise invoice / quote lines. Returns the reason it is refused,
+ * in words staff can act on, or the cleaned lines. Pure, so the rules are
+ * tested without a database.
  */
-export function checkOnceOffLines(raw: unknown): { error: string } | { lines: OnceOffLineInput[] } {
+export function checkOnceOffLines(raw: unknown): { error: string } | { lines: ChargeLineInput[] } {
   if (!Array.isArray(raw) || raw.length === 0) return { error: 'Add at least one line.' };
-  if (raw.length > ONCE_OFF_MAX_LINES) return { error: `An invoice can have at most ${ONCE_OFF_MAX_LINES} lines.` };
-  const lines: OnceOffLineInput[] = [];
+  if (raw.length > ONCE_OFF_MAX_LINES) return { error: `A document can have at most ${ONCE_OFF_MAX_LINES} lines.` };
+  const lines: ChargeLineInput[] = [];
   for (const [i, r] of raw.entries()) {
+    const n = i + 1;
     const description = String((r as any)?.description ?? '').trim().replace(/\s+/g, ' ');
-    const amount = Number((r as any)?.amount);
-    if (!description) return { error: `Line ${i + 1} needs a description.` };
-    if (description.length > 200) return { error: `Line ${i + 1}: keep the description under 200 characters.` };
-    if (!Number.isFinite(amount) || amount <= 0) return { error: `Line ${i + 1} needs an amount above zero.` };
-    if (amount > ONCE_OFF_MAX_AMOUNT) return { error: `Line ${i + 1}: that amount is too large for one line.` };
-    if (Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) return { error: `Line ${i + 1}: use rands and cents (two decimals at most).` };
-    lines.push({ description, amount: round2(amount), vat: (r as any)?.vat === true });
+    const itemCode = String((r as any)?.itemCode ?? '').trim().slice(0, 40);
+    const quantity = Number((r as any)?.quantity ?? 1);
+    const rate = Number((r as any)?.rate ?? (r as any)?.amount);
+    const vt = (r as any)?.vatType;
+    const vatType: VatType = (VAT_TYPES as readonly string[]).includes(vt) ? vt : (r as any)?.vat === true ? 'standard' : 'none';
+    if (!description) return { error: `Line ${n} needs a description.` };
+    if (description.length > 200) return { error: `Line ${n}: keep the description under 200 characters.` };
+    if (!Number.isFinite(quantity) || quantity <= 0) return { error: `Line ${n} needs a quantity above zero.` };
+    if (quantity > 1_000_000 || !decimals(quantity, 3)) return { error: `Line ${n}: check the quantity (up to three decimals).` };
+    if (!Number.isFinite(rate) || rate <= 0) return { error: `Line ${n} needs a rate above zero.` };
+    if (!decimals(rate, 2)) return { error: `Line ${n}: use rands and cents for the rate (two decimals at most).` };
+    if (round2(quantity * rate) > ONCE_OFF_MAX_AMOUNT) return { error: `Line ${n}: that amount is too large for one line.` };
+    lines.push({ ...(itemCode ? { itemCode } : {}), description, quantity, rate: round2(rate), vatType });
   }
   return { lines };
 }
 
 /**
- * A once-off invoice: each line is a 'charge'; VAT, when `tax` is given, on the
- * lines marked `vat` only — a damage recovery and an agency fee can sit on one
- * invoice with different VAT treatment.
+ * The invoice (or quote) a set of lines adds up to. Each line is a 'charge'
+ * of quantity × rate, rounded to the cent; VAT, when `tax` is given, on the
+ * 'standard' lines only — a damage recovery and an agency fee can sit on one
+ * invoice with different treatment. Without a tax profile (an agency not
+ * registered) no line is charged VAT, whatever it asked for.
  */
 export function buildOnceOffInvoice(
-  lines: OnceOffLineInput[],
+  lines: ChargeLineInput[],
   tax: TaxProfile | null,
   opts: { vatNumber?: string } = {},
-): RentInvoiceParts {
-  const lineItems: InvoiceLineItem[] = lines.map((l) => ({
-    kind: 'charge', description: l.description, amount: round2(l.amount), ...(tax && l.vat ? { vatable: true } : {}),
-  }));
-  const taxable = lines.filter((l) => l.vat).reduce((s, l) => s + l.amount, 0);
+): RentInvoiceParts & { subtotal: number; taxTotal: number } {
+  const lineItems: InvoiceLineItem[] = lines.map((l) => {
+    const vatType: VatType = !tax && l.vatType === 'standard' ? 'none' : l.vatType;
+    return {
+      kind: 'charge',
+      description: l.description,
+      amount: round2(l.quantity * l.rate),
+      quantity: l.quantity,
+      rate: round2(l.rate),
+      vatType,
+      ...(l.itemCode ? { itemCode: l.itemCode } : {}),
+      ...(tax && vatType === 'standard' ? { vatable: true } : {}),
+    };
+  });
+  const subtotal = round2(lineItems.reduce((s, li) => s + li.amount, 0));
+  const taxable = lineItems.filter((li) => li.vatable).reduce((s, li) => s + li.amount, 0);
+  let taxTotal = 0;
   if (tax && taxable > 0) {
-    const taxAmount = round2(tax.computeTax(taxable));
-    if (taxAmount > 0) {
+    taxTotal = round2(tax.computeTax(taxable));
+    if (taxTotal > 0) {
       lineItems.push({
         kind: 'tax',
         description: `VAT @ ${tax.ratePct}%`,
-        amount: taxAmount,
+        amount: taxTotal,
         ...(opts.vatNumber ? { vatNumber: opts.vatNumber } : {}),
       });
     }
   }
-  return { lineItems, total: round2(lineItems.reduce((s, li) => s + li.amount, 0)) };
+  return { lineItems, total: round2(subtotal + taxTotal), subtotal, taxTotal };
 }

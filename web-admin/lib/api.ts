@@ -573,11 +573,27 @@ export const api = {
     return req(`/invoices?${p.toString()}`);
   },
   invoiceLeaseOptions: (q: string) => req(`/invoices/lease-options?q=${encodeURIComponent(q)}`),
-  createInvoice: (b: { leaseId: string; dueDate: string; lines: Array<{ description: string; amount: number; vat?: boolean }> }) =>
+  createInvoice: (b: { leaseId: string; dueDate: string; lines: Array<{ itemCode?: string; description: string; quantity: number; rate: number; vatType: string }> }) =>
     req('/invoices', { method: 'POST', body: JSON.stringify(b) }),
   resendInvoice: (id: string) => req(`/invoices/${id}/resend`, { method: 'POST' }),
   tenantArrears: (asAt: string, basis: 'due' | 'month') => req(`/reporting/tenant-arrears?asAt=${asAt}&basis=${basis}`),
   remindArrears: (tenantId: string) => req(`/invoices/remind-arrears/${tenantId}`, { method: 'POST' }),
+  invoiceItems: (all = false) => req(`/invoice-items${all ? '?all=1' : ''}`),
+  createInvoiceItem: (b: any) => req('/invoice-items', { method: 'POST', body: JSON.stringify(b) }),
+  updateInvoiceItem: (id: string, b: any) => req(`/invoice-items/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  quotes: (q: { status?: string; q?: string; limit?: number; offset?: number }) => {
+    const p = new URLSearchParams();
+    Object.entries(q).forEach(([k, v]) => { if (v !== undefined && v !== '') p.set(k, String(v)); });
+    return req(`/quotes?${p.toString()}`);
+  },
+  quote: (id: string) => req(`/quotes/${id}`),
+  createQuote: (b: any) => req('/quotes', { method: 'POST', body: JSON.stringify(b) }),
+  updateQuote: (id: string, b: any) => req(`/quotes/${id}`, { method: 'PUT', body: JSON.stringify(b) }),
+  deleteQuote: (id: string) => req(`/quotes/${id}`, { method: 'DELETE' }),
+  sendQuote: (id: string) => req(`/quotes/${id}/send`, { method: 'POST' }),
+  acceptQuote: (id: string) => req(`/quotes/${id}/accept`, { method: 'POST' }),
+  declineQuote: (id: string) => req(`/quotes/${id}/decline`, { method: 'POST' }),
+  convertQuote: (id: string, dueDate: string) => req(`/quotes/${id}/convert`, { method: 'POST', body: JSON.stringify({ dueDate }) }),
   bankingSettings: () => req('/settings/banking'),
   updateBankingSettings: (b: { bank: string; accountHolder: string; accountType?: string; accountNumber: string; branchCode: string }) =>
     req('/settings/banking', { method: 'PUT', body: JSON.stringify(b) }),

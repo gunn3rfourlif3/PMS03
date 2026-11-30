@@ -151,8 +151,23 @@ export const AGENCY_CONTENT: Record<string, AgencyEntryKeys> = {
       { qKey: 'assistant.staff.invoices.q8', aKey: 'assistant.staff.invoices.a8' },
       { qKey: 'assistant.staff.invoices.q9', aKey: 'assistant.staff.invoices.a9' },
       { qKey: 'assistant.staff.invoices.q10', aKey: 'assistant.staff.invoices.a10' },
+      { qKey: 'assistant.staff.invoices.q11', aKey: 'assistant.staff.invoices.a11' },
     ],
     manualSection: "Invoices",
+  },
+  "/quotes": {
+    titleKey: 'assistant.staff.quotes.title',
+    purposeKey: 'assistant.staff.quotes.purpose',
+    questions: [
+      { qKey: 'assistant.staff.quotes.q1', aKey: 'assistant.staff.quotes.a1' },
+      { qKey: 'assistant.staff.quotes.q2', aKey: 'assistant.staff.quotes.a2' },
+      { qKey: 'assistant.staff.quotes.q3', aKey: 'assistant.staff.quotes.a3' },
+      { qKey: 'assistant.staff.quotes.q4', aKey: 'assistant.staff.quotes.a4' },
+      { qKey: 'assistant.staff.quotes.q5', aKey: 'assistant.staff.quotes.a5' },
+      { qKey: 'assistant.staff.quotes.q6', aKey: 'assistant.staff.quotes.a6' },
+      { qKey: 'assistant.staff.quotes.q7', aKey: 'assistant.staff.quotes.a7' },
+    ],
+    manualSection: "Quotes",
   },
   "/statements": {
     titleKey: 'assistant.staff.statements.title',

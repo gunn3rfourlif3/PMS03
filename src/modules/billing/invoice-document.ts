@@ -33,6 +33,10 @@ export interface InvoiceDocument {
   tenant: { name?: string; email?: string };
   where: { propertyName?: string; unitLabel?: string; leaseStart?: string; leaseEnd?: string };
   banking: BankingSettings | null;
+  /** 'quote' renders a quotation: no amount-due panel, no payment block. */
+  docType?: 'invoice' | 'quote';
+  validUntil?: string;
+  notes?: string | null;
 }
 
 /** Load one invoice for its document. RLS-scoped: null if not this agency's. */
@@ -128,8 +132,10 @@ export function renderInvoiceHtml(d: InvoiceDocument): string {
   const tax = d.lines.find((l) => l.kind === 'tax');
   const charges = d.lines.filter((l) => l.kind !== 'tax');
   const subtotal = round2(charges.reduce((s, l) => s + Number(l.amount), 0));
-  const title = tax ? 'Tax invoice' : 'Invoice';
-  const sub = d.kind === 'monthly' ? `Rent · ${periodLabel(d.period)}` : 'Once-off';
+  const quote = d.docType === 'quote';
+  const title = quote ? 'Quotation' : tax ? 'Tax invoice' : 'Invoice';
+  const sub = quote ? 'Quote' : d.kind === 'monthly' ? `Rent · ${periodLabel(d.period)}` : 'Once-off';
+  const pct = /(\d+(?:\.\d+)?)\s*%/.exec(tax?.description ?? '')?.[1] ?? '15';
   const initials = (d.agency.name.match(/\b[A-Za-z0-9]/g) ?? ['•']).slice(0, 2).join('').toUpperCase();
   const where = d.where.unitLabel && d.where.propertyName && d.where.unitLabel.startsWith(d.where.propertyName)
     ? d.where.unitLabel : [d.where.propertyName, d.where.unitLabel].filter(Boolean).join(', ');
@@ -138,10 +144,25 @@ export function renderInvoiceHtml(d: InvoiceDocument): string {
   const contact = [d.agency.email, d.agency.phone].filter(Boolean).map(esc).join(' · ');
   const bank = d.banking;
 
+  // Item / Description · Qty · Rate · VAT · Net amount. Rent and utility lines
+  // carry an amount only: one of it, at that rate, taxed as the invoice was.
+  const vatLabel = (l: InvoiceLineItem): string => {
+    switch (l.vatType) {
+      case 'standard': return `${pct}%`;
+      case 'zero': return '0%';
+      case 'exempt': return 'Exempt';
+      case 'none': return '—';
+      default: return tax ? `${pct}%` : '—';
+    }
+  };
+  const qtyLabel = (q: number) => (Number.isInteger(q) ? String(q) : String(Number(q.toFixed(3))));
   const lineRows = charges.map((l) => {
     const label = spellPeriods(String(l.description));
-    const tag = l.vatable ? ' <i class="vt">VAT</i>' : '';
-    return `<tr><td class="d"><b>${esc(label)}${tag}</b></td><td class="r">${zar(l.amount)}</td></tr>`;
+    const qty = Number(l.quantity ?? 1);
+    const rate = Number(l.rate ?? l.amount);
+    return `<tr><td class="d">${l.itemCode ? `<span class="ic">${esc(l.itemCode)}</span>` : ''}<b>${esc(label)}</b></td>`
+      + `<td class="r n">${esc(qtyLabel(qty))}</td><td class="r n">${zar(rate)}</td><td class="r n">${esc(vatLabel(l))}</td>`
+      + `<td class="r">${zar(l.amount)}</td></tr>`;
   }).join('');
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -182,6 +203,10 @@ th.r,td.r{text-align:right}
 td{padding:9px 0;border-bottom:1px solid var(--line);vertical-align:top;color:var(--body)}
 td.d b{color:var(--ink);font-weight:600}
 td.r{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:6mm}
+td.r.n{font-weight:400;color:var(--body)}
+th.n{padding-left:6mm}
+.ic{display:block;font-size:8.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:1px}
+.notes{font-size:10px;line-height:1.55;color:var(--body);white-space:pre-wrap}
 tr{break-inside:avoid}
 .vt{font-style:normal;font-size:8px;font-weight:800;letter-spacing:.08em;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:1px 4px;margin-left:6px;vertical-align:1px}
 .totals{margin-left:auto;width:78mm;margin-top:4mm;font-size:10.5px;break-inside:avoid}
@@ -214,33 +239,47 @@ ${d.status === 'void' ? '<div class="void">VOID</div>' : ''}
   <div class="doc">
     <h1>${esc(title)}</h1><div class="sub">${esc(sub)}</div>
     <dl class="meta">
-      <dt>Invoice no.</dt><dd>${esc(d.number)}</dd>
-      <dt>Issued</dt><dd>${esc(dateLabel(d.issuedOn))}</dd>
-      <dt>Due</dt><dd>${esc(dateLabel(d.dueDate))}</dd>
+      ${quote
+        ? `<dt>Quote no.</dt><dd>${esc(d.number)}</dd><dt>Date</dt><dd>${esc(dateLabel(d.issuedOn))}</dd><dt>Valid until</dt><dd>${esc(dateLabel(d.validUntil))}</dd>`
+        : `<dt>Invoice no.</dt><dd>${esc(d.number)}</dd><dt>Issued</dt><dd>${esc(dateLabel(d.issuedOn))}</dd><dt>Due</dt><dd>${esc(dateLabel(d.dueDate))}</dd>`}
       ${tax?.vatNumber ? `<dt>VAT no.</dt><dd>${esc(tax.vatNumber)}</dd>` : ''}
     </dl>
   </div>
 </header>
 
 <div class="parties">
-  <div class="party"><div class="lbl">Billed to</div><p>${d.tenant.name ? `<b>${esc(d.tenant.name)}</b><br>` : ''}${where ? `${esc(where)}<br>` : ''}${d.tenant.email ? esc(d.tenant.email) : ''}</p></div>
+  <div class="party"><div class="lbl">${quote ? 'Prepared for' : 'Billed to'}</div><p>${d.tenant.name ? `<b>${esc(d.tenant.name)}</b><br>` : ''}${where ? `${esc(where)}<br>` : ''}${d.tenant.email ? esc(d.tenant.email) : ''}</p></div>
   <div class="party"><div class="lbl">Property</div><p>${d.where.propertyName ? `<b>${esc(d.where.propertyName)}</b><br>` : ''}${d.where.unitLabel ? `${esc(d.where.unitLabel)}<br>` : ''}${d.where.leaseStart ? `Lease ${esc(dateLabel(d.where.leaseStart))}${d.where.leaseEnd ? ` – ${esc(dateLabel(d.where.leaseEnd))}` : ''}` : ''}</p></div>
-  <div class="party"><div class="lbl">${d.kind === 'monthly' ? 'Period' : 'Type'}</div><p><b>${d.kind === 'monthly' ? `Rent: ${esc(periodLabel(d.period))}` : 'Once-off charges'}</b></p></div>
+  ${quote
+    ? `<div class="party"><div class="lbl">Valid until</div><p><b>${esc(dateLabel(d.validUntil))}</b></p></div>`
+    : `<div class="party"><div class="lbl">${d.kind === 'monthly' ? 'Period' : 'Type'}</div><p><b>${d.kind === 'monthly' ? `Rent: ${esc(periodLabel(d.period))}` : 'Once-off charges'}</b></p></div>`}
 </div>
 
-<div class="due">
+${quote ? `<div class="due">
+  <div><div class="lbl">Quote total</div><div class="big">${zar(d.total)}</div><span class="pill">Valid until ${esc(dateLabel(d.validUntil))}</span></div>
+  <div><div class="lbl">Quote no.</div><span class="ref">${esc(d.number)}</span></div>
+  <div><div class="lbl">To accept</div><div class="v">Reply to ${esc(d.agency.name)}</div></div>
+</div>` : `<div class="due">
   <div><div class="lbl">Amount due</div><div class="big">${zar(d.outstanding)}</div><span class="pill">${esc(stamp)}</span></div>
   <div><div class="lbl">Payment reference</div><span class="ref">${esc(d.reference)}</span></div>
   <div><div class="lbl">Pay by</div><div class="v">EFT to ${bank ? esc(bank.accountHolder) : esc(d.agency.name)}</div></div>
-</div>
+</div>`}
 
-<table><thead><tr><th>Description</th><th class="r">Amount</th></tr></thead><tbody>${lineRows}</tbody></table>
+<table><thead><tr><th>Item / Description</th><th class="r n">Qty</th><th class="r n">Rate</th><th class="r n">VAT</th><th class="r">Net amount</th></tr></thead><tbody>${lineRows}</tbody></table>
 <div class="totals">
-  ${tax ? `<div><span>Subtotal</span><span>${zar(subtotal)}</span></div><div><span>${esc(tax.description.replace(/\s*@\s*(.+)$/, ' ($1)'))}</span><span>${zar(tax.amount)}</span></div>` : ''}
+  <div><span>Subtotal</span><span>${zar(subtotal)}</span></div>
+  <div><span>${tax ? esc(tax.description.replace(/\s*@\s*(.+)$/, ' ($1)')) : 'VAT'}</span><span>${zar(tax ? tax.amount : 0)}</span></div>
   <div class="grand"><span>Total</span><span>${zar(d.total)}</span></div>
 </div>
 
-<div class="lower">
+${quote ? `<div class="lower">
+  <div class="box"><h3>Notes</h3><p class="notes">${d.notes ? esc(d.notes) : 'No further notes.'}</p></div>
+  <div class="box"><h3>Accepting this quote</h3>
+    <p class="paynote">This is a quotation, not an invoice: nothing is owed until it is accepted and invoiced. Prices are valid until <b>${esc(dateLabel(d.validUntil))}</b>.</p>
+    <p class="paynote">To accept, reply to ${esc(d.agency.name)}${contact ? ` (${contact})` : ''} quoting <b>${esc(d.number)}</b>.</p>
+  </div>
+</div>
+` : `<div class="lower">
   <div class="box"><h3>Your account</h3>
     <div class="row"><span>This invoice</span><span>${zar(d.total)}</span></div>
     ${paidAmount > 0 ? `<div class="row"><span>Paid</span><span>${zar(-paidAmount)}</span></div>` : ''}
@@ -260,10 +299,51 @@ ${d.status === 'void' ? '<div class="void">VOID</div>' : ''}
     <p class="paynote">Quote <b>${esc(d.reference)}</b> exactly so your payment is matched to this invoice.</p>
   </div>
 </div>
+`}
 <div class="spacer"></div>
 <footer class="foot">
-  <div><b>${esc(d.agency.name)}</b>${contact ? `<br>Questions about this invoice: ${contact}` : ''}</div>
+  <div><b>${esc(d.agency.name)}</b>${contact ? `<br>Questions about this ${quote ? 'quote' : 'invoice'}: ${contact}` : ''}</div>
   <div style="text-align:right">${esc(d.number)}<br>Powered by Locare</div>
 </footer>
 </section></body></html>`;
+}
+
+/** Load one quote for its document. RLS-scoped: null if not this agency's. */
+export async function loadQuoteDocument(manager: EntityManager, quoteId: string): Promise<InvoiceDocument | null> {
+  const [r] = await manager.query(
+    `SELECT q.id, q.number, q.status, q.total::float8 AS total, q.line_items AS lines, q.notes,
+            q.issue_date::text AS "issuedOn", q.valid_until::text AS "validUntil",
+            l.start_date::text AS "leaseStart", l.end_date::text AS "leaseEnd",
+            u.label AS "unitLabel", p.name AS "propertyName",
+            tu.name AS "tenantName", tu.email AS "tenantEmail",
+            v.name AS "agencyName", v.config->'branding' AS branding
+       FROM quotes q
+       JOIN vendors v ON v.id = q.vendor_id
+       LEFT JOIN leases l ON l.id = q.lease_id
+       LEFT JOIN units u ON u.id = l.unit_id
+       LEFT JOIN properties p ON p.id = u.property_id
+       LEFT JOIN users tu ON tu.id = COALESCE(q.tenant_id, l.tenant_id)
+      WHERE q.id = $1`,
+    [quoteId],
+  );
+  if (!r) return null;
+  const raw = typeof r.branding === 'string' ? JSON.parse(r.branding) : r.branding;
+  const b = mergeBranding({ name: r.agencyName, ...(raw ?? {}) });
+  const logo = b.logo?.imageUrl && /^(https?:|data:image\/)/i.test(b.logo.imageUrl) ? b.logo.imageUrl : undefined;
+  return {
+    id: r.id, number: r.number, kind: 'once_off', period: String(r.issuedOn).slice(0, 7),
+    issuedOn: r.issuedOn, dueDate: r.validUntil, status: r.status, total: Number(r.total),
+    lines: (typeof r.lines === 'string' ? JSON.parse(r.lines) : r.lines) ?? [],
+    outstanding: Number(r.total), otherOwing: 0, reference: r.number,
+    agency: {
+      name: b.name, address: b.contact?.address, phone: b.contact?.phone, email: b.contact?.email,
+      logoUrl: logo, brand: b.colors?.brand ?? '#0F6E56', accent: b.colors?.accent ?? '#C9A227',
+    },
+    tenant: { name: r.tenantName ?? undefined, email: r.tenantEmail ?? undefined },
+    where: { propertyName: r.propertyName ?? undefined, unitLabel: r.unitLabel ?? undefined, leaseStart: r.leaseStart ?? undefined, leaseEnd: r.leaseEnd ?? undefined },
+    banking: null,
+    docType: 'quote',
+    validUntil: r.validUntil,
+    notes: r.notes,
+  };
 }
