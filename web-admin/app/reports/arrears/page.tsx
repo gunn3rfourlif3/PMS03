@@ -13,9 +13,8 @@ type Basis = 'due' | 'month';
 const saToday = () => new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);
 
 /**
- * Arrears by tenant: what each tenant owes, aged into six columns, with the
- * credit they hold, their deposit (shown, never subtracted) and when they last
- * paid. Totals reconcile to the dashboard's arrears figure. Filters work over
+ * Arrears by tenant: what each tenant owes, aged into four columns, with
+ * their deposit (shown, never subtracted) and when they last paid. Totals reconcile to the dashboard's arrears figure. Filters work over
  * the whole agency's list; the table sorts by any column and prints.
  */
 export default function ArrearsByTenantPage() {
@@ -33,7 +32,6 @@ export default function ArrearsByTenantPage() {
   const [owner, setOwner] = useState('');
   const [min, setMin] = useState('');
   const [former, setFormer] = useState(true);
-  const [credits, setCredits] = useState(false);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [remind, setRemind] = useState<any | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,7 +48,7 @@ export default function ArrearsByTenantPage() {
   }, []);
   useEffect(() => { if (ready && asAt) load(asAt, basis); }, [ready, asAt, basis, load]);
 
-  const labels = useMemo(() => [0, 1, 2, 3, 4, 5].map((i) => t(`arrears.b.${basis}.${i}` as MessageKey)), [basis, t]);
+  const labels = useMemo(() => [0, 1, 2, 3].map((i) => t(`arrears.b.${basis}.${i}` as MessageKey)), [basis, t]);
 
   const options = useMemo(() => {
     const props = new Map<string, string>(); const owners = new Map<string, string>();
@@ -65,34 +63,34 @@ export default function ArrearsByTenantPage() {
   const rows = useMemo(() => {
     const m = Number(min) || 0;
     return (data?.rows ?? []).filter((r: any) =>
-      (credits || r.total > 0)
+      r.total > 0
       && (former || !r.former)
       && (!property || r.leases.some((l: any) => l.propertyId === property))
       && (!owner || r.leases.some((l: any) => l.ownerId === owner))
-      && Math.abs(r.balance) >= m);
-  }, [data, min, credits, former, property, owner]);
+      && r.total >= m);
+  }, [data, min, former, property, owner]);
 
   const totals = useMemo(() => rows.reduce((t: any, r: any) => {
     r.buckets.forEach((v: number, i: number) => { t.b[i] += v; });
-    t.total += r.total; t.credit += r.credit; t.balance += r.balance; t.deposit += r.deposit;
+    t.total += r.total; t.deposit += r.deposit;
     return t;
-  }, { b: [0, 0, 0, 0, 0, 0], total: 0, credit: 0, balance: 0, deposit: 0 }), [rows]);
+  }, { b: [0, 0, 0, 0], total: 0, deposit: 0 }), [rows]);
 
   const isToday = asAt === saToday();
   const canRemind = access.can('billing') && isToday;
 
   const exportCsv = () => {
     const head = [t('arrears.th.tenant'), t('arrears.th.units'), t('arrears.th.property'), t('arrears.th.owner'), ...labels,
-      t('arrears.th.total'), t('arrears.th.credit'), t('arrears.th.balance'), t('arrears.th.deposit'), t('arrears.th.lastPaid'), t('arrears.th.lastPaidAmount'), t('arrears.th.former')];
+      t('arrears.th.total'), t('arrears.th.deposit'), t('arrears.th.lastPaid'), t('arrears.th.lastPaidAmount'), t('arrears.th.former')];
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const fix = (n: number) => n.toFixed(2);
     const lines = rows.map((r: any) => [
       r.name ?? '', r.leases.map((l: any) => l.unitLabel).join('; '), [...new Set(r.leases.map((l: any) => l.propertyName))].join('; '),
       [...new Set(r.leases.map((l: any) => l.ownerName).filter(Boolean))].join('; '),
-      ...r.buckets.map(fix), fix(r.total), fix(r.credit), fix(r.balance), fix(r.deposit),
+      ...r.buckets.map(fix), fix(r.total), fix(r.deposit),
       r.lastPayment?.date ?? '', r.lastPayment ? fix(r.lastPayment.amount) : '', r.former ? 'yes' : '',
     ].map(esc).join(','));
-    const total = [t('arrears.totals'), '', '', '', ...totals.b.map(fix), fix(totals.total), fix(totals.credit), fix(totals.balance), fix(totals.deposit), '', '', ''].map(esc).join(',');
+    const total = [t('arrears.totals'), '', '', '', ...totals.b.map(fix), fix(totals.total), fix(totals.deposit), '', '', ''].map(esc).join(',');
     // BOM so Excel opens it as UTF-8 (tenant names in Chinese).
     const csv = '﻿' + [head.map(esc).join(','), ...lines, total].join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
@@ -112,8 +110,8 @@ export default function ArrearsByTenantPage() {
   };
 
   if (!ready) return null;
-  const late = totals.b[2] + totals.b[3] + totals.b[4] + totals.b[5];
-  const cols = 14;
+  const late = totals.b[2] + totals.b[3];
+  const cols = 10;
 
   return (
     <div>
@@ -122,11 +120,10 @@ export default function ArrearsByTenantPage() {
       {err && <div className="mb-4 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err}</div>}
       {note && <div className="mb-4 rounded-xl px-3 py-2 text-sm text-brand" style={{ background: 'color-mix(in srgb, var(--brand) 12%, transparent)' }}>{note}</div>}
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <BentoTile tone="amber" value={money(totals.balance)} label={t('arrears.tile.balance')} />
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <BentoTile tone="amber" value={money(totals.total)} label={t('arrears.tile.balance')} />
         <BentoTile tone="blue" value={money(late)} label={t('arrears.tile.late', { label: labels[2] })} />
         <BentoTile tone="teal" value={String(rows.filter((r: any) => r.total > 0).length)} label={t('arrears.tile.tenants')} />
-        <BentoTile tone="purple" value={money(totals.credit)} label={t('arrears.tile.credits')} />
       </div>
 
       <GlassCard className="mb-4" data-print-hide>
@@ -149,7 +146,6 @@ export default function ArrearsByTenantPage() {
           <label className="flex flex-col gap-1"><span className="text-xs text-muted">{t('arrears.f.min')}</span>
             <input className="input w-28 tabular-nums" inputMode="decimal" value={min} placeholder="0" onChange={(e) => setMin(e.target.value)} /></label>
           <label className="flex items-center gap-2 pb-2"><input type="checkbox" checked={former} onChange={(e) => setFormer(e.target.checked)} /> {t('arrears.f.former')}</label>
-          <label className="flex items-center gap-2 pb-2"><input type="checkbox" checked={credits} onChange={(e) => setCredits(e.target.checked)} /> {t('arrears.f.credits')}</label>
         </div>
         <p className="mt-3 text-xs text-muted">{t(basis === 'due' ? 'arrears.basis.dueHint' : 'arrears.basis.monthHint')} {t('arrears.depositHint')}</p>
       </GlassCard>
@@ -165,8 +161,6 @@ export default function ArrearsByTenantPage() {
               <th className="px-4 py-3 font-semibold">{t('arrears.th.property')}</th>
               {labels.map((l, i) => <th key={i} className="px-3 py-3 text-right font-semibold">{l}</th>)}
               <th className="px-3 py-3 text-right font-semibold">{t('arrears.th.total')}</th>
-              <th className="px-3 py-3 text-right font-semibold">{t('arrears.th.credit')}</th>
-              <th className="px-3 py-3 text-right font-semibold">{t('arrears.th.balance')}</th>
               <th className="px-3 py-3 text-right font-semibold">{t('arrears.th.deposit')}</th>
               <th className="px-3 py-3 font-semibold">{t('arrears.th.lastPaid')}</th>
               <th className="px-3 py-3"></th>
@@ -187,11 +181,9 @@ export default function ArrearsByTenantPage() {
                     </td>
                     <td className="px-4 py-3 text-muted">{[...new Set(r.leases.map((l: any) => l.propertyName))].join(', ')}</td>
                     {r.buckets.map((v: number, i: number) => (
-                      <td key={i} className={`px-3 py-3 text-right tabular-nums ${v > 0 && i >= 3 ? 'font-semibold text-danger' : ''}`}>{v > 0 ? money(v) : '—'}</td>
+                      <td key={i} className={`px-3 py-3 text-right tabular-nums ${v > 0 && i >= 2 ? 'font-semibold text-danger' : ''}`}>{v > 0 ? money(v) : '—'}</td>
                     ))}
-                    <td className="px-3 py-3 text-right font-semibold tabular-nums text-ink">{money(r.total)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{r.credit > 0 ? money(r.credit) : '—'}</td>
-                    <td className="px-3 py-3 text-right font-bold tabular-nums text-ink">{money(r.balance)}</td>
+                    <td className="px-3 py-3 text-right font-bold tabular-nums text-ink">{money(r.total)}</td>
                     <td className="px-3 py-3 text-right tabular-nums text-muted">{r.deposit > 0 ? money(r.deposit) : '—'}</td>
                     <td className="px-3 py-3 text-muted" data-sort={r.lastPayment?.date ?? ''}>
                       {r.lastPayment ? <>{date(r.lastPayment.date)}<span className="block text-xs">{money(r.lastPayment.amount)}</span></> : t('arrears.never')}
@@ -217,7 +209,6 @@ export default function ArrearsByTenantPage() {
                                 <td className="py-1.5 text-right font-semibold tabular-nums">{money(i.outstanding)}</td>
                               </tr>
                             ))}
-                            {r.invoices.length === 0 && <tr><td className="py-1.5 text-muted">{t('arrears.creditOnly')}</td></tr>}
                           </tbody>
                         </table>
                       </td>
@@ -232,8 +223,6 @@ export default function ArrearsByTenantPage() {
                 <td className="px-4 py-3" colSpan={2}>{t('arrears.totals')} <span className="font-normal text-muted">({rows.length})</span></td>
                 {totals.b.map((v: number, i: number) => <td key={i} className="px-3 py-3 text-right tabular-nums">{money(v)}</td>)}
                 <td className="px-3 py-3 text-right tabular-nums">{money(totals.total)}</td>
-                <td className="px-3 py-3 text-right tabular-nums">{money(totals.credit)}</td>
-                <td className="px-3 py-3 text-right tabular-nums">{money(totals.balance)}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{money(totals.deposit)}</td>
                 <td colSpan={2}></td>
               </tr></tfoot>

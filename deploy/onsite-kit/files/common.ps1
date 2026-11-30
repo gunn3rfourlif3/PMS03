@@ -51,3 +51,19 @@ function Base-Url {
   $port = Get-EnvValue (Join-Path $script:LocareDir '.env') 'HTTP_PORT'
   if (-not $port -or $port -eq '80') { 'http://localhost' } else { "http://localhost:$port" }
 }
+
+# Run a .sql file in the database. Copied in and run with -f, never piped:
+# piping into a PowerShell function does not reach docker's stdin, so psql sat
+# waiting for keyboard input and the install appeared to hang right here.
+function Invoke-Sql([string]$File) {
+  Dc cp $File postgres:/tmp/locare.sql; Check "copy $([IO.Path]::GetFileName($File))"
+  Dc exec -T postgres psql -U pms -d pms -v ON_ERROR_STOP=1 -q -f /tmp/locare.sql; Check "run $([IO.Path]::GetFileName($File))"
+  Dc exec -T postgres rm -f /tmp/locare.sql | Out-Null
+}
+
+# The app signs in as pms_app. Without it every request is a Bad Gateway.
+function Assert-AppRole {
+  $r = (Dc exec -T postgres psql -U pms -d pms -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'pms_app'") -join ''
+  if ($r.Trim() -ne '1') { Fail 'The app database user (pms_app) was not created.' }
+  Ok 'app database user present'
+}

@@ -28,6 +28,7 @@ param(
   [ValidateSet('onsite_backoffice', 'onsite_connected')][string]$DeploymentProfile = 'onsite_backoffice',
   [string]$Theme = 'dark',
   [string]$Locale = 'zh-Hans',
+  [string]$DefaultLocale = 'en',
   [switch]$NoDemoConsole,
   [string]$OutRoot = 'C:\locare-kits'
 )
@@ -134,6 +135,7 @@ $envLines = @(
   "DEPLOYMENT_PROFILE=$DeploymentProfile",
   "DEPLOYMENT_THEME=$Theme",
   "DEPLOYMENT_LOCALE=$Locale",
+  "DEPLOYMENT_DEFAULT_LOCALE=$DefaultLocale",
   "DEMO_CONSOLE=$(if ($NoDemoConsole) { '' } else { '1' })",
   "SMTP_FROM=$email",
   "SMTP_FROM_NAME=$agency",

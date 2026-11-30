@@ -76,7 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const deployment = resolveDeploymentProfile(process.env.DEPLOYMENT_PROFILE);
   // Resolved per request like the brand above, so the first HTML is already in
   // the demo's language. DEPLOYMENT_LOCALE on the container is the whole switch.
-  const locale = resolveRequestLocale(host, process.env.DEPLOYMENT_LOCALE);
+  const locale = resolveRequestLocale(host, process.env.DEPLOYMENT_LOCALE, process.env.DEPLOYMENT_DEFAULT_LOCALE);
   // Which locales this deployment may serve at all, as opposed to which
   // catalogues are in the build. DEPLOYMENT_LOCALE unset -- every production
   // container -- means English alone: the switcher hides and a stored

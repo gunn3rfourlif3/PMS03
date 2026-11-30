@@ -4,12 +4,13 @@
  * directly — tenant-arrears.spec.ts.
  *
  * Two ways to age a debt, because agencies and their accountants differ:
- *   'due'   — days past the due date: Not yet due · 1–30 · 31–60 · 61–90 · 91–120 · 120+.
+ *   'due'   — days past the due date: Not yet due · 1–30 · 31–60 · 61+.
  *             What the dashboard uses; rent due on the 7th is "1–30" on the 8th.
  *   'month' — by the month the charge is for, as Sage/Pastel age debtors:
- *             Current · 30 · 60 · 90 · 120 · 150+. This month's rent is Current,
- *             last month's is 30, whatever day it is.
- * Six buckets either way, so the screen and the export have one shape.
+ *             Current · 30 · 60 · 90+. This month's rent is Current, last
+ *             month's is 30, whatever day it is.
+ * Four buckets either way, so the screen and the export have one shape. The
+ * last one takes everything older, so the buckets always add up to the total.
  *
  * Unallocated money (a tenant who paid more than they were invoiced) is a
  * CREDIT beside the buckets, not taken out of them: the buckets are what is
@@ -18,7 +19,7 @@
  * subtracted.
  */
 export type ArrearsBasis = 'due' | 'month';
-export const BUCKET_COUNT = 6;
+export const BUCKET_COUNT = 4;
 
 export interface OwingInvoice {
   id: string;
@@ -69,19 +70,17 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const dayNo = (iso: string) => Math.floor(Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) / 86400000);
 const monthNo = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1;
 
-/** Which of the six buckets a charge falls in, as at `asAt` (YYYY-MM-DD). */
+/** Which of the four buckets a charge falls in, as at `asAt` (YYYY-MM-DD). */
 export function bucketFor(basis: ArrearsBasis, asAt: string, dueDate: string, period: string): number {
   if (basis === 'month') {
     const months = monthNo(asAt) - monthNo(/^\d{4}-\d{2}/.test(period) ? period : dueDate);
-    return Math.max(0, Math.min(5, months));
+    return Math.max(0, Math.min(3, months));
   }
   const days = dayNo(asAt) - dayNo(dueDate);
   if (days <= 0) return 0;
   if (days <= 30) return 1;
   if (days <= 60) return 2;
-  if (days <= 90) return 3;
-  if (days <= 120) return 4;
-  return 5;
+  return 3;
 }
 
 /** The tenant a lease's debt belongs to: their login, or the lease itself when no tenant is linked. */
@@ -145,7 +144,7 @@ export function buildTenantArrears(input: {
     r.former = r.leases.length > 0 && r.leases.every((l) => l.status !== 'active');
     r.invoices.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     return r;
-  }).sort((a, b) => b.balance - a.balance);
+  }).sort((a, b) => b.total - a.total);
 
   const totals = out.reduce((t, r) => {
     r.buckets.forEach((v, i) => { t.buckets[i] = round2(t.buckets[i] + v); });

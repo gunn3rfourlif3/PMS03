@@ -22,7 +22,23 @@ import { DEFAULT_LOCALE, Locale, enabledLocales, isLocale, resolveLocale } from 
  * an agency on a `.cn` domain may well work in English. Guessing there would
  * put staff into a language they did not choose.
  */
-export function resolveRequestLocale(host: string | null | undefined, envValue?: string | null): Locale {
+export function resolveRequestLocale(
+  host: string | null | undefined,
+  envValue?: string | null,
+  /**
+   * DEPLOYMENT_DEFAULT_LOCALE: the language a deployment STARTS in, when that
+   * should differ from the extra one it offers. An on-site install for a
+   * Mandarin-speaking agency whose staff work in English sets
+   * DEPLOYMENT_LOCALE=zh-Hans (offer Mandarin) and DEPLOYMENT_DEFAULT_LOCALE=en
+   * (start in English). Ignored unless it names an enabled locale.
+   */
+  defaultValue?: string | null,
+): Locale {
+  const wanted = (defaultValue ?? '').trim();
+  if (wanted) {
+    const d = resolveLocale(wanted);
+    if (enabledLocales(envValue).includes(d)) return d;
+  }
   const fromEnv = (envValue ?? '').trim();
   if (fromEnv) return resolveLocale(fromEnv);
 

@@ -464,9 +464,9 @@ A month's income summary, the collection rate, and three exports for your bookke
 **Is there an owner statement or payout export?** No. Reports has three exports: rent roll, arrears ageing and collection. Utilities has its own recovery-gap export.
 
 
-**How do I see which tenants owe money, and for how long?** Select **Arrears by tenant** on this page. Each tenant who owes is listed with what they owe split into 30-day columns up to 120+ days, their total, any credit, their deposit and their last payment. The total matches the dashboard.
+**How do I see which tenants owe money, and for how long?** Select **Arrears by tenant** on this page. Each tenant who owes is listed with what they owe split into 30-day columns, their total, their deposit and their last payment. The last column holds everything older. The total matches the dashboard.
 
-**What is the difference between "Days past due" and "Invoice month"?** Days past due counts from each invoice's due date. Invoice month ages by the month the charge is for, as accounting systems do: this month's rent is Current and last month's is 30 days.
+**What is the difference between "Days past due" and "Invoice month"?** Days past due counts from each invoice's due date. The columns are Not yet due, 1–30, 31–60 and 61+ days. Invoice month ages by the month the charge is for, as accounting systems do: Current, 30, 60 and 90+ days, where this month's rent is Current and last month's is 30 days.
 
 **Can I see arrears at a past date?** Yes. Change **As at** to any earlier date, for example a month-end for the auditor. Only payments received by that date count.
 

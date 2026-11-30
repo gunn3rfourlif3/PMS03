@@ -82,6 +82,8 @@ services:
       DEPLOYMENT_PROFILE: ${DEPLOYMENT_PROFILE:-onsite_backoffice}
       DEPLOYMENT_THEME: ${DEPLOYMENT_THEME:-}
       DEPLOYMENT_LOCALE: ${DEPLOYMENT_LOCALE:-}
+      # The language it starts in; DEPLOYMENT_LOCALE is the extra one offered.
+      DEPLOYMENT_DEFAULT_LOCALE: ${DEPLOYMENT_DEFAULT_LOCALE:-en}
       DEMO_CONSOLE: ${DEMO_CONSOLE:-}
 
 volumes: { pgdata: {}, redisdata: {}, mediadata: {} }

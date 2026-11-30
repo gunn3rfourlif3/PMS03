@@ -11,22 +11,23 @@ const inv = (id: string, leaseId: string, dueDate: string, outstanding: number, 
 const none = { credits: new Map(), lastPayments: new Map(), lastReminders: new Map() };
 
 describe('arrears buckets', () => {
-  it('by days past due: not yet due, then 30-day steps, 120+ last', () => {
+  it('by days past due: not yet due, 1–30, 31–60, then everything older', () => {
     const at = '2026-11-30';
     expect(bucketFor('due', at, '2026-12-07', '2026-12')).toBe(0);
     expect(bucketFor('due', at, '2026-11-30', '2026-11')).toBe(0); // due today is not late
     expect(bucketFor('due', at, '2026-11-29', '2026-11')).toBe(1);
     expect(bucketFor('due', at, '2026-10-31', '2026-10')).toBe(1); // 30 days
     expect(bucketFor('due', at, '2026-10-30', '2026-10')).toBe(2); // 31 days
-    expect(bucketFor('due', at, '2026-09-01', '2026-09')).toBe(3);
-    expect(bucketFor('due', at, '2026-08-07', '2026-08')).toBe(4);
-    expect(bucketFor('due', at, '2026-01-07', '2026-01')).toBe(5);
+    expect(bucketFor('due', at, '2026-10-01', '2026-10')).toBe(2); // 60 days
+    expect(bucketFor('due', at, '2026-09-30', '2026-09')).toBe(3); // 61 days
+    expect(bucketFor('due', at, '2026-01-07', '2026-01')).toBe(3);
   });
 
-  it('by invoice month: this month is Current whatever the day', () => {
+  it('by invoice month: this month is Current whatever the day; 90+ takes the rest', () => {
     expect(bucketFor('month', '2026-11-02', '2026-11-07', '2026-11')).toBe(0);
     expect(bucketFor('month', '2026-11-30', '2026-10-07', '2026-10')).toBe(1);
-    expect(bucketFor('month', '2026-11-30', '2026-06-07', '2026-06')).toBe(5);
+    expect(bucketFor('month', '2026-11-30', '2026-08-07', '2026-08')).toBe(3);
+    expect(bucketFor('month', '2026-11-30', '2026-01-07', '2026-01')).toBe(3);
     expect(bucketFor('month', '2027-01-05', '2026-12-07', '2026-12')).toBe(1); // across the year
   });
 });

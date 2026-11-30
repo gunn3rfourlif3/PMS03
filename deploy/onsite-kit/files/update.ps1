@@ -32,8 +32,9 @@ Ok "KIT_TAG=$($manifest.tag)"
 
 Step 'Migrate and restart'
 Dc up -d postgres redis; Check 'database'
-Dc run --rm api npm run migration:run:prod; Check 'migrations (the backup above is your way back)'
-Get-Content (Join-Path $InstallDir 'setup-app-role.sql') | Dc exec -T postgres psql -U pms -d pms -v ON_ERROR_STOP=1 | Out-Null
+Dc run --rm -T api npm run migration:run:prod; Check 'migrations (the backup above is your way back)'
+Invoke-Sql (Join-Path $InstallDir 'setup-app-role.sql')
+Assert-AppRole
 Dc up -d; Check 'start'
 $base = Base-Url
 if (Wait-Healthy "$base/api/health") { Ok "updated and running at $base" } else { Fail "Locare did not answer on $base. See:  docker compose -p locare logs api" }

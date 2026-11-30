@@ -72,8 +72,8 @@ Check 'Postgres did not become ready'
 Dc cp (Join-Path $Kit 'data.dump') postgres:/tmp/data.dump; Check 'copy data'
 Dc exec -T postgres pg_restore -U pms -d pms --no-owner --no-privileges --exit-on-error /tmp/data.dump; Check 'restore'
 Dc exec -T postgres rm -f /tmp/data.dump | Out-Null
-Get-Content (Join-Path $InstallDir 'setup-app-role.sql') | Dc exec -T postgres psql -U pms -d pms -v ON_ERROR_STOP=1 | Out-Null
-Check 'app database role'
+Invoke-Sql (Join-Path $InstallDir 'setup-app-role.sql')
+Assert-AppRole
 Ok 'restored'
 
 Step 'Start'

@@ -39,6 +39,14 @@ describe('enabledLocales', () => {
 });
 
 describe('resolveRequestLocale', () => {
+  it('starts in DEPLOYMENT_DEFAULT_LOCALE when it names an enabled locale', () => {
+    expect(resolveRequestLocale('localhost', 'zh-Hans', 'en')).toBe(DEFAULT_LOCALE);
+    expect(resolveRequestLocale('localhost', 'zh-Hans', 'zh-Hans')).toBe('zh-Hans');
+    // A default that is not enabled is ignored: Mandarin is not offered here.
+    expect(resolveRequestLocale('localhost', undefined, 'zh-Hans')).toBe(DEFAULT_LOCALE);
+    expect(resolveRequestLocale('localhost', 'zh-Hans', '')).toBe('zh-Hans');
+  });
+
   it('boots the deployment locale when the container names one', () => {
     expect(resolveRequestLocale('demo.locare.co.za', 'zh-Hans')).toBe('zh-Hans');
     expect(resolveRequestLocale('demo.locare.co.za', 'zh-CN')).toBe('zh-Hans');

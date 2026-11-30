@@ -243,7 +243,7 @@ export default function PartnerManualPage() {
    *
    * The manual's own text is untranslated by design — see the catalogue note.
    */
-  const locale = resolveRequestLocale(headers().get('host'), process.env.DEPLOYMENT_LOCALE);
+  const locale = resolveRequestLocale(headers().get('host'), process.env.DEPLOYMENT_LOCALE, process.env.DEPLOYMENT_DEFAULT_LOCALE);
   const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string>) =>
     translate(locale, key, vars);
 
