@@ -15,6 +15,7 @@ import {
 import { computeStatement } from '../src/modules/owners/statement-calc';
 import { encryptedJson } from '../src/common/security/pii-crypto';
 import { vatApplies } from '../src/modules/billing/invoice-calc';
+import { defaultInvoicePrefix } from '../src/modules/billing/invoice-number';
 import { ALLOCATED_AMOUNT, ALLOCATED_PAYMENTS_FROM, SUCCEEDED_PAYMENT } from '../src/common/database/invoice-outstanding';
 
 /**
@@ -462,7 +463,15 @@ async function main() {
     const tenantId = await user(name, email, nextPhone());
     await membership(tenantId, 'tenant');
 
-    const existing = await first(`SELECT id FROM leases WHERE vendor_id=$1 AND unit_id=$2 AND tenant_id=$3`, [V, u.id, tenantId]);
+    // Any active lease on the unit counts, whoever the tenant. Matching on unit
+    // AND tenant let a re-run whose tenant-to-unit mapping had shifted (the
+    // occupancy draw or naming changed between seeder versions) add a SECOND
+    // active lease beside the first: 940 active leases on 470 let units, the
+    // same unit listed twice on Leases, and rent billed twice.
+    const existing = await first(
+      `SELECT id FROM leases WHERE vendor_id=$1 AND unit_id=$2 AND status='active' AND deleted_at IS NULL`,
+      [V, u.id],
+    );
     if (!existing) {
       // Started somewhere in the last two years, so renewals and expiries are
       // spread rather than all falling in the same month.
@@ -824,7 +833,31 @@ async function main() {
     // 65535-parameter cap.
     await insertMany('invoices',
       ['id','vendor_id','lease_id','tenant_id','period','due_date','status','total','line_items','ledger_txn_id','late_fee_applied'],
-      invRows, 'ON CONFLICT (vendor_id,lease_id,period) DO NOTHING');
+      invRows, `ON CONFLICT (vendor_id,lease_id,period) WHERE kind = 'monthly' DO NOTHING`);
+    // Number them as the app would (invoice-number.ts): the agency's prefix,
+    // per year, oldest first, and the counter left where the next one follows.
+    await q(
+      `UPDATE vendors SET config = jsonb_set(COALESCE(config, '{}'::jsonb), '{invoicing}',
+              COALESCE(config->'invoicing', '{}'::jsonb) || jsonb_build_object('numberPrefix',
+                COALESCE(config->'invoicing'->>'numberPrefix', $2::text)))
+        WHERE id = $1`,
+      [V, defaultInvoicePrefix(p.agency.name)],
+    );
+    await q(
+      `WITH pre AS (SELECT config->'invoicing'->>'numberPrefix' AS prefix FROM vendors WHERE id = $1),
+            n AS (SELECT id, LEFT(period, 4) AS y,
+                         ROW_NUMBER() OVER (PARTITION BY LEFT(period, 4) ORDER BY period, created_at, id) AS rn
+                    FROM invoices WHERE vendor_id = $1 AND number IS NULL)
+       UPDATE invoices i SET number = (SELECT prefix FROM pre) || '-' || n.y || '-' || LPAD(n.rn::text, 6, '0')
+         FROM n WHERE i.id = n.id`,
+      [V],
+    );
+    await q(
+      `INSERT INTO invoice_counters (vendor_id, year, last)
+       SELECT vendor_id, LEFT(period, 4)::int, COUNT(*) FROM invoices WHERE vendor_id = $1 GROUP BY 1, 2
+       ON CONFLICT (vendor_id, year) DO UPDATE SET last = GREATEST(invoice_counters.last, EXCLUDED.last)`,
+      [V],
+    );
     await insertMany('payments',
       ['id','vendor_id','tenant_id','amount','method','gateway_ref','status','received_at','allocation','ledger_txn_id'],
       payRows, 'ON CONFLICT (gateway_ref) DO NOTHING');

@@ -1,0 +1,133 @@
+import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Response } from 'express';
+import { JwtAuthGuard } from '@modules/auth/jwt-auth.guard';
+import { RolesGuard } from '@modules/auth/roles.guard';
+import { Roles } from '@modules/auth/roles.decorator';
+import { TenantContextService } from '@common/tenancy/tenant-context.service';
+import { invoiceOutstanding } from '@common/database/invoice-outstanding';
+import { htmlToPdf } from '@common/pdf/html-to-pdf';
+import { InvoiceService, CreateOnceOffInput } from './invoice.service';
+import { loadInvoiceDocument, renderInvoiceHtml } from './invoice-document';
+
+/**
+ * The agency's tenant invoices: the list, a once-off invoice, the document
+ * (HTML for the print view, PDF for download) and resending it to the tenant.
+ * Staff area: Billing (staff/permissions.ts).
+ */
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('vendor_owner', 'property_manager')
+@Controller('invoices')
+export class InvoicesController {
+  constructor(
+    private readonly invoices: InvoiceService,
+    private readonly tenant: TenantContextService,
+  ) {}
+
+  @Get()
+  async list(
+    @Query('kind') kind?: string,
+    @Query('status') status?: string,
+    @Query('q') q?: string,
+    @Query('limit') limitRaw?: string,
+    @Query('offset') offsetRaw?: string,
+  ) {
+    const limit = Math.min(Math.max(Number(limitRaw) || 50, 1), 200);
+    const offset = Math.max(Number(offsetRaw) || 0, 0);
+    const where: string[] = [];
+    const args: unknown[] = [];
+    if (kind === 'monthly' || kind === 'once_off') { args.push(kind); where.push(`i.kind = $${args.length}`); }
+    if (status === 'open') where.push(`i.status IN ('issued', 'partly_paid', 'overdue')`);
+    else if (status === 'paid' || status === 'void') { args.push(status); where.push(`i.status = $${args.length}`); }
+    const term = String(q ?? '').trim().slice(0, 80);
+    if (term) {
+      args.push(`%${term.replace(/[%_\\]/g, (c) => `\\${c}`)}%`);
+      const n = args.length;
+      where.push(`(i.number ILIKE $${n} OR tu.name ILIKE $${n} OR u.label ILIKE $${n} OR p.name ILIKE $${n})`);
+    }
+    const from = `
+        FROM invoices i
+        LEFT JOIN leases l ON l.id = i.lease_id
+        LEFT JOIN units u ON u.id = l.unit_id
+        LEFT JOIN properties p ON p.id = u.property_id
+        LEFT JOIN users tu ON tu.id = COALESCE(i.tenant_id, l.tenant_id)
+       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}`;
+    const m = this.tenant.getManager();
+    const [rows, [{ n }]] = await Promise.all([
+      m.query(
+        `SELECT i.id, i.number, i.kind, i.period, i.status, i.total::float8 AS total,
+                i.due_date::text AS "dueDate",
+                to_char(i.created_at AT TIME ZONE 'Africa/Johannesburg', 'YYYY-MM-DD') AS "issuedOn",
+                ${invoiceOutstanding('i')}::float8 AS outstanding,
+                (i.line_items->0->>'description') AS "firstLine",
+                jsonb_array_length(i.line_items) AS "lineCount",
+                tu.name AS "tenantName", u.label AS "unitLabel", p.name AS "propertyName",
+                (COALESCE(i.tenant_id, l.tenant_id) IS NOT NULL) AS "hasTenant"
+         ${from}
+         ORDER BY i.created_at DESC, i.number DESC
+         LIMIT ${limit} OFFSET ${offset}`,
+        args,
+      ),
+      m.query(`SELECT COUNT(*)::int AS n ${from}`, args),
+    ]);
+    return { rows, total: n, limit, offset };
+  }
+
+  /**
+   * Leases to invoice, for the New invoice form's search: unit, property or
+   * tenant name. Ended leases too — damage is usually found at move-out.
+   * Declared before ':id' routes so 'lease-options' is never read as an id.
+   */
+  @Get('lease-options')
+  leaseOptions(@Query('q') q?: string) {
+    const term = String(q ?? '').trim().slice(0, 80);
+    const args: unknown[] = [];
+    let filter = '';
+    if (term) {
+      args.push(`%${term.replace(/[%_\\]/g, (c) => `\\${c}`)}%`);
+      filter = `AND (u.label ILIKE $1 OR p.name ILIKE $1 OR tu.name ILIKE $1 OR tu.email ILIKE $1)`;
+    }
+    return this.tenant.getManager().query(
+      `SELECT l.id, l.status, l.start_date::text AS "startDate", l.end_date::text AS "endDate",
+              u.label AS "unitLabel", p.name AS "propertyName", tu.name AS "tenantName",
+              (l.tenant_id IS NOT NULL AND tu.email IS NOT NULL) AS "canEmail"
+         FROM leases l
+         JOIN units u ON u.id = l.unit_id
+         JOIN properties p ON p.id = u.property_id
+         LEFT JOIN users tu ON tu.id = l.tenant_id
+        WHERE l.deleted_at IS NULL ${filter}
+        ORDER BY (l.status = 'active') DESC, u.label
+        LIMIT 20`,
+      args,
+    );
+  }
+
+  /** A once-off invoice. Issued at once: posted, numbered and emailed. */
+  @Post()
+  async create(@Body() body: CreateOnceOffInput) {
+    const inv = await this.invoices.createOnceOff(body);
+    return { id: inv.id, number: inv.number, total: Number(inv.total), emailed: !!inv.tenantId };
+  }
+
+  @Get(':id/html')
+  async html(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    const doc = await loadInvoiceDocument(this.tenant.getManager(), id);
+    if (!doc) throw new NotFoundException('Invoice not found');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(renderInvoiceHtml(doc));
+  }
+
+  @Get(':id/pdf')
+  async pdf(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    const doc = await loadInvoiceDocument(this.tenant.getManager(), id);
+    if (!doc) throw new NotFoundException('Invoice not found');
+    const pdf = await htmlToPdf(renderInvoiceHtml(doc));
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${(doc.number || 'invoice').replace(/[^A-Za-z0-9-]/g, '')}.pdf"`);
+    res.send(pdf);
+  }
+
+  @Post(':id/resend')
+  resend(@Param('id', ParseUUIDPipe) id: string) {
+    return this.invoices.resend(id);
+  }
+}

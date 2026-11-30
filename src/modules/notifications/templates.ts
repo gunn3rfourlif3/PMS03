@@ -8,7 +8,7 @@ import { EmailBrand } from '@common/email/email-brand';
  * identifiers referenced by domain events.
  */
 export type TemplateKey =
-  | 'RENT_INVOICE_ISSUED' | 'PAYMENT_RECEIVED' | 'RENT_OVERDUE'
+  | 'RENT_INVOICE_ISSUED' | 'INVOICE_ISSUED' | 'PAYMENT_RECEIVED' | 'RENT_OVERDUE'
   | 'DEBIT_ORDER_STOPPED' | 'DEBIT_ORDER_STOPPED_AGENCY';
 
 export interface Template {
@@ -74,27 +74,31 @@ function rentInvoiceEmail(p: Record<string, unknown>, brand: EmailBrand): EmailO
   const where = unit && prop && unit.startsWith(prop) ? unit : [prop, unit].filter(Boolean).join(', ');
   const rate = tax && subtotal > 0 ? Math.round((Number(tax.amount) / subtotal) * 100) : 0;
 
+  const onceOff = p.kind === 'once_off';
   const meta = [
-    { label: 'Reference', value: String(p.reference ?? '') },
-    { label: 'Period', value: period },
+    { label: 'Invoice no.', value: String(p.number ?? '') },
+    { label: 'Payment reference', value: String(p.reference ?? '') },
+    { label: 'Period', value: onceOff ? '' : period },
     { label: 'Issued', value: dateLabel(p.issuedOn) },
   ].filter((m) => m.value);
 
   const url = p.invoiceUrl ? String(p.invoiceUrl) : '';
   return {
     eyebrow: tax ? 'Tax invoice' : 'Invoice',
-    preheader: `${zar(total)} due ${dateLabel(p.dueDate)} · ${period}`,
-    heading: `Rent for ${period}`,
+    preheader: `${zar(total)} due ${dateLabel(p.dueDate)}${onceOff ? '' : ` · ${period}`}`,
+    heading: onceOff ? `Invoice ${String(p.number ?? '')}`.trim() : `Rent for ${period}`,
     paragraphs: [
       `Hi ${p.name || 'there'},`,
-      `Here is your rent invoice${where ? ` for ${where}` : ''}.`,
+      onceOff
+        ? `Here is an invoice${where ? ` for ${where}` : ''}. The PDF is attached.`
+        : `Here is your rent invoice${where ? ` for ${where}` : ''}.`,
     ],
     invoice: {
       amountDue: zar(total),
       dueLabel: `Due ${dateLabel(p.dueDate)}`,
       meta,
       // Stored descriptions carry the raw period ("Water 2026-11"); the email spells it out.
-      lines: charges.map((l) => ({ description: String(l.description).replace(/\b\d{4}-\d{2}\b/, (m) => periodLabel(m)), amount: zar(l.amount) })),
+      lines: charges.map((l) => ({ description: String(l.description).replace(/\b\d{4}-\d{2}\b/g, (m) => periodLabel(m)), amount: zar(l.amount) })),
       ...(tax ? { subtotal: zar(subtotal), vat: { label: `VAT (${rate}%)`, amount: zar(tax.amount) } } : {}),
       total: zar(total),
       ...(tax?.vatNumber ? { taxNote: `${brand.agencyName ?? ''} · VAT no. ${tax.vatNumber}`.replace(/^ · /, '') } : {}),
@@ -119,6 +123,21 @@ export const TEMPLATES: Record<TemplateKey, Template> = {
       urlKey: 'invoiceUrl',
     },
     buildEmail: rentInvoiceEmail,
+  },
+  // A once-off invoice from staff (damage, a key, a fee). Same layout as the
+  // rent invoice; the processor tells the builder which wording to use.
+  INVOICE_ISSUED: {
+    key: 'INVOICE_ISSUED',
+    defaultChannels: ['push', 'email'],
+    subject: 'Invoice {{number}}',
+    body: 'Hi {{name}}, you have a new invoice ({{number}}) of {{currency}} {{amount}}{{vatBreakdown}}, due on {{dueDate}}. Pay with reference {{reference}}.',
+    email: {
+      heading: 'Invoice {{number}}',
+      paragraph: 'Hi {{name}}, you have a new invoice ({{number}}) of {{currency}} {{amount}}{{vatBreakdown}}, due on {{dueDate}}.',
+      label: 'View your invoice',
+      urlKey: 'invoiceUrl',
+    },
+    buildEmail: (p, brand) => rentInvoiceEmail({ ...p, kind: 'once_off' }, brand),
   },
   PAYMENT_RECEIVED: {
     key: 'PAYMENT_RECEIVED',

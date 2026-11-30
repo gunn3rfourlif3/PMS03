@@ -8,6 +8,22 @@ export interface InvoicingSettings {
   billUtilities: boolean;
 }
 
+/**
+ * Stored at vendors.config.banking: the account tenants pay into, printed on
+ * every invoice under "How to pay". Absent = not set; the invoice then tells
+ * the tenant to contact the agency.
+ */
+export interface BankingSettings {
+  bank: string;
+  accountHolder: string;
+  accountNumber: string;
+  branchCode: string;
+  accountType?: string;
+  /** Who last changed it and when — shown in Settings, because a changed account is where payment fraud starts. */
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
 /** Stored at vendors.config.vat. Absent means not registered. */
 export interface VatSettings {
   registered: boolean;
@@ -74,6 +90,39 @@ export class VatSettingsService {
     return next;
   }
 
+  async getBanking(): Promise<BankingSettings | null> {
+    const rows = await this.tenant.getManager().query(
+      `SELECT config->'banking' AS banking FROM vendors WHERE id = $1`,
+      [this.tenant.vendorId],
+    );
+    if (rows.length === 0) throw new NotFoundException('Vendor not found');
+    return normaliseBanking(rows[0].banking);
+  }
+
+  async updateBanking(body: Partial<BankingSettings>): Promise<BankingSettings | null> {
+    const checked = checkBanking(body);
+    if ('error' in checked) throw new BadRequestException(checked.error);
+    const userId = this.tenant.get()?.userId;
+    const [who] = userId
+      ? await this.tenant.getManager().query(`SELECT COALESCE(name, email) AS who FROM users WHERE id = $1`, [userId])
+      : [];
+    const next = checked.value
+      ? { ...checked.value, updatedAt: new Date().toISOString(), ...(who?.who ? { updatedBy: String(who.who) } : {}) }
+      : null;
+    if (next) {
+      await this.tenant.getManager().query(
+        `UPDATE vendors SET config = COALESCE(config, '{}'::jsonb) || jsonb_build_object('banking', $1::jsonb), updated_at = now() WHERE id = $2`,
+        [JSON.stringify(next), this.tenant.vendorId],
+      );
+    } else {
+      await this.tenant.getManager().query(
+        `UPDATE vendors SET config = COALESCE(config, '{}'::jsonb) - 'banking', updated_at = now() WHERE id = $1`,
+        [this.tenant.vendorId],
+      );
+    }
+    return next;
+  }
+
   /**
    * What a rent invoice for this lease must include: whether VAT applies (and
    * the number to print), and whether utilities are billed on it.
@@ -101,6 +150,38 @@ export class VatSettingsService {
       unitId: row.unitId,
     };
   }
+}
+
+/** A stored banking block, or null when it is missing or incomplete. */
+export function normaliseBanking(raw: unknown): BankingSettings | null {
+  const v = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Partial<BankingSettings> | null;
+  if (!v || !v.bank || !v.accountHolder || !v.accountNumber || !v.branchCode) return null;
+  return {
+    bank: String(v.bank), accountHolder: String(v.accountHolder),
+    accountNumber: String(v.accountNumber), branchCode: String(v.branchCode),
+    ...(v.accountType ? { accountType: String(v.accountType) } : {}),
+    ...(v.updatedAt ? { updatedAt: String(v.updatedAt) } : {}),
+    ...(v.updatedBy ? { updatedBy: String(v.updatedBy) } : {}),
+  };
+}
+
+/**
+ * Check what an owner typed. Returns the error to show, or the cleaned value.
+ * All four required fields empty = clear the details.
+ */
+export function checkBanking(body: Partial<BankingSettings> | null | undefined): { error: string } | { value: Omit<BankingSettings, 'updatedAt' | 'updatedBy'> | null } {
+  const clean = (x: unknown, max: number) => String(x ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
+  const bank = clean(body?.bank, 60);
+  const accountHolder = clean(body?.accountHolder, 100);
+  const accountType = clean(body?.accountType, 40);
+  const accountNumber = String(body?.accountNumber ?? '').replace(/[\s-]/g, '');
+  const branchCode = String(body?.branchCode ?? '').replace(/[\s-]/g, '');
+  if (!bank && !accountHolder && !accountNumber && !branchCode) return { value: null };
+  if (bank.length < 2) return { error: 'Enter the bank.' };
+  if (accountHolder.length < 2) return { error: 'Enter the account holder.' };
+  if (!/^\d{6,16}$/.test(accountNumber)) return { error: 'An account number is 6 to 16 digits.' };
+  if (!/^\d{6}$/.test(branchCode)) return { error: 'A branch code is 6 digits.' };
+  return { value: { bank, accountHolder, accountNumber, branchCode, ...(accountType ? { accountType } : {}) } };
 }
 
 function normaliseInvoicing(raw: unknown): InvoicingSettings {

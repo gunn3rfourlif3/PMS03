@@ -16,6 +16,7 @@ import { scheduleXlsx } from './import-schedule';
 import { LedgerService } from '@modules/accounting/ledger.service';
 import { AccountingService } from '@modules/accounting/accounting.service';
 import { Invoice } from '@modules/billing/invoice.entity';
+import { nextInvoiceNumber } from '@modules/billing/invoice-number';
 import { Deposit } from '@modules/billing/deposit.entity';
 import { TenantRunner } from '@common/tenancy/tenant-runner.service';
 import { TenantContextService } from '@common/tenancy/tenant-context.service';
@@ -103,6 +104,12 @@ export class ImportsService {
       sheetName: chosen.name,
       source: file.buffer,
       sourceDigest: digest(file.buffer),
+      // The batch holds tenants' contact details and owners' banking until
+      // purgeSources() destroys it, so who put it there is part of the record.
+      // The parameter had been accepted and dropped since this shipped, which
+      // is how every existing batch came to have a null uploader while
+      // committed_by was filled in correctly on the way out.
+      uploadedBy: userId,
       headers: chosen.headers,
       mapping: indexMap(suggestMapping(chosen.headers, spec)),
       rowCount: chosen.rows.length,
@@ -422,6 +429,8 @@ export class ImportsService {
     for (const inv of plan.invoices) {
       await invoices.save(invoices.create({
         vendorId: batch.vendorId,
+        // Numbered like every other invoice, in the same transaction.
+        number: await nextInvoiceNumber(m, batch.vendorId),
         leaseId: inv.leaseId,
         period: inv.period,
         dueDate: inv.dueDate,

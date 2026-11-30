@@ -4,10 +4,14 @@ import { ImmutableTenantEntity } from '@common/base.entity';
 export type InvoiceStatus =
   | 'draft' | 'issued' | 'partly_paid' | 'paid' | 'overdue' | 'void';
 
+export type InvoiceKind = 'monthly' | 'once_off';
+
 export interface InvoiceLineItem {
-  kind: 'rent' | 'utility' | 'levy' | 'late_fee' | 'tax' | 'opening';
+  kind: 'rent' | 'utility' | 'levy' | 'late_fee' | 'tax' | 'opening' | 'charge';
   description: string;
   amount: number;
+  /** Once-off lines only: VAT was charged on this line (the tax line sums them). */
+  vatable?: boolean;
   /**
    * On a tax line only: the agency's VAT number at the moment of issue. Stored
    * on the invoice, not looked up when it is shown — a tax invoice states the
@@ -22,8 +26,12 @@ export interface InvoiceLineItem {
  * postings + payment allocation, and a void is a reversing entry, not an edit.
  */
 @Entity('invoices')
-@Index(['vendorId', 'leaseId', 'period'], { unique: true })
+@Index(['vendorId', 'leaseId', 'period'], { unique: true, where: `"kind" = 'monthly'` })
 export class Invoice extends ImmutableTenantEntity {
+  /** `MM-2026-000412`: sequential per agency per year (invoice-number.ts). */
+  @Column({ type: 'text', nullable: true }) number?: string;
+  /** 'monthly' = the bill run's rent invoice (one per lease per period); 'once_off' = issued by staff. */
+  @Column({ type: 'text', default: 'monthly' }) kind: InvoiceKind;
   @Column('uuid', { name: 'lease_id' }) leaseId: string;
   @Column('uuid', { name: 'tenant_id', nullable: true }) tenantId?: string;
   @Column() period: string;                 // 'YYYY-MM'

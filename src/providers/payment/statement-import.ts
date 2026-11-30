@@ -39,6 +39,8 @@ export interface OpenInvoice {
   /** Rands still owing on this invoice. */
   outstanding: number;
   dueDate: string;
+  /** The printed invoice number (MM-2026-000412): tenants quote it too. */
+  number?: string | null;
 }
 
 export type MatchBasis = 'reference' | 'amount_and_date';
@@ -114,6 +116,7 @@ export function matchStatement(
       normalise(payerReference(inv.id)),
       normalise(beneficiaryReference(inv.id)),
       normalise(inv.id),
+      normalise(inv.number ?? ''),
     ].filter(Boolean));
   }
 

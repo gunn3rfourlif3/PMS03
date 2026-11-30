@@ -236,6 +236,33 @@ Proofs of payment that tenants have uploaded against their invoices, waiting for
 
 ---
 
+## Invoices
+<!-- assistant: /invoices -->
+
+Every invoice your tenants receive: the monthly rent invoices from the bill run, and once-off invoices your team issues. Each has a number, a PDF and a resend.
+
+**What is the invoice number?** Every invoice gets the next number for your agency and year, for example MM-2026-000412. Numbers run in order with no gaps and start again at 000001 each January.
+
+**How do I charge a tenant for something once?** Select **New invoice**, find the lease by unit, property or tenant, add a line for each charge with its amount, choose the due date and select **Issue invoice**. Ended leases are listed too, for damage found at move-out.
+
+**Can I change an invoice after issuing it?** No. An issued invoice is final, so check the lines and total before you confirm.
+
+**Can I charge VAT on a once-off invoice?** Only when your agency is VAT-registered in Settings. Then each line has a VAT tick, and VAT at 15% is added to the ticked lines only.
+
+**Does the tenant get the invoice?** Yes, by email with the PDF attached, as soon as it is issued. If the lease has no tenant email, the invoice is still issued: download the PDF and send it yourself.
+
+**How do I send an invoice again?** Open it and select **Resend**, or use the send button in the list. The tenant gets the same invoice and PDF again.
+
+**How do I get a PDF or print an invoice?** Open the invoice and select **Download PDF** or **Print**.
+
+**Where do payments for a once-off invoice go?** To the owner's statement, the same as rent. Late fees are not added to once-off invoices.
+
+**Where does the bank account on the invoice come from?** From Settings, under Bank account for rent. Only the agency owner can change it.
+
+**Who can issue invoices?** The owner, and users with the Billing runs area switched on.
+
+---
+
 ## Bank statement
 <!-- assistant: /statements -->
 

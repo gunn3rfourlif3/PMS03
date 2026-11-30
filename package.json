@@ -31,7 +31,8 @@
     "marketing:i18n:build": "node scripts/marketing-i18n/build.mjs",
     "marketing:i18n:selftest": "node scripts/marketing-i18n/selftest.mjs",
     "smoke": "node scripts/smoke/smoke.mjs",
-    "crawl": "node scripts/crawl/crawl.mjs"
+    "crawl": "node scripts/crawl/crawl.mjs",
+    "journey": "node scripts/crawl/journeys.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.600.0",
@@ -55,6 +56,7 @@
     "passport-jwt": "^4.0.1",
     "pdf-parse": "^1.1.4",
     "pg": "^8.12.0",
+    "playwright-core": "^1.62.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "sharp": "^0.33.5",

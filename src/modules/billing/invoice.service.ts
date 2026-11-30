@@ -1,12 +1,14 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { TenantContextService } from '@common/tenancy/tenant-context.service';
 import { LedgerService } from '@modules/accounting/ledger.service';
 import { AccountingService } from '@modules/accounting/accounting.service';
 import { TAX_PROFILE } from '@providers/policy/policy.module';
 import { TaxProfile } from '@providers/policy/policy.interfaces';
 import { NotificationsService } from '@modules/notifications/notifications.service';
-import { Invoice } from './invoice.entity';
-import { buildRentInvoice } from './invoice-calc';
+import { Invoice, InvoiceKind, InvoiceLineItem } from './invoice.entity';
+import { buildOnceOffInvoice, buildRentInvoice, checkOnceOffLines } from './invoice-calc';
+import { nextInvoiceNumber } from './invoice-number';
+import { payerReference } from '@providers/payment/stitch-refs';
 import { buildRecoveryLines, RecoverableReading } from '@modules/utilities/utility-recovery';
 import { VatSettingsService } from './vat-settings.service';
 
@@ -18,6 +20,12 @@ export interface GenerateRentInvoiceInput {
   rentAmount: number;
   description?: string; // overrides the default "Rent <period>" line label
   documentUrl?: string; // if set, the invoice email links to this rendered document
+}
+
+export interface CreateOnceOffInput {
+  leaseId: string;
+  dueDate: string;
+  lines: unknown; // checked by checkOnceOffLines
 }
 
 /**
@@ -75,71 +83,187 @@ export class InvoiceService {
 
     // Utilities credit Expense Recovery, not Rental Income: they are the
     // municipality's charge passed through at cost, not the agency's earnings.
-    const txnId = await this.ledger.post({
-      lines: [
-        { accountId: ar.id, debit: total, entityRef: `lease:${input.leaseId}` },
-        { accountId: income.id, credit: rentLine?.amount ?? 0 },
-        ...(recovery && utilityTotal > 0 ? [{ accountId: recovery.id, credit: utilityTotal }] : []),
-        ...(taxLine ? [{ accountId: vat.id, credit: taxLine.amount }] : []),
-      ],
-    });
-
-    const repo = this.tenant.getRepository(Invoice);
-    const invoice = repo.create({
-      vendorId: this.tenant.vendorId ?? undefined,
+    return this.issue({
+      kind: 'monthly',
       leaseId: input.leaseId,
       tenantId: input.tenantId,
       period: input.period,
       dueDate: input.dueDate,
-      status: 'issued',
-      total,
       lineItems,
-      ledgerTxnId: txnId,
+      total,
+      credits: [
+        { accountId: income.id, credit: rentLine?.amount ?? 0 },
+        ...(recovery && utilityTotal > 0 ? [{ accountId: recovery.id, credit: utilityTotal }] : []),
+        ...(taxLine ? [{ accountId: vat.id, credit: taxLine.amount }] : []),
+      ],
+      ar: ar.id,
+      billedReadingIds: utilities.lines.flatMap((l) => l.readingIds),
+      documentUrl: input.documentUrl,
     });
-    const saved = await repo.save(invoice);
+  }
 
-    const billedReadingIds = utilities.lines.flatMap((l) => l.readingIds);
-    if (billedReadingIds.length > 0) {
+  /**
+   * A once-off invoice issued by staff: damage, a replacement key, a fee.
+   * Any lease of the agency's, ended ones included (damage is found at
+   * move-out). Collected for the owner like rent: payments against it reach
+   * the owner's statement, so it credits Rental Income as rent does.
+   */
+  async createOnceOff(input: CreateOnceOffInput): Promise<Invoice> {
+    const checked = checkOnceOffLines(input?.lines);
+    if ('error' in checked) throw new BadRequestException(checked.error);
+    const today = saToday();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(input?.dueDate ?? '')) || Number.isNaN(Date.parse(`${input.dueDate}T00:00:00Z`))) {
+      throw new BadRequestException('Choose a due date.');
+    }
+    if (input.dueDate < today) throw new BadRequestException('The due date cannot be before today.');
+
+    const [lease] = await this.tenant.getManager().query(
+      `SELECT id, tenant_id AS "tenantId" FROM leases WHERE id = $1 AND deleted_at IS NULL`,
+      [input.leaseId],
+    );
+    if (!lease) throw new NotFoundException('Lease not found');
+
+    const wantsVat = checked.lines.some((l) => l.vat);
+    const vatSettings = wantsVat ? await this.vatSettings.get() : null;
+    if (wantsVat && !vatSettings?.registered) {
+      throw new BadRequestException('VAT can only be charged once your agency is VAT-registered (Settings → VAT).');
+    }
+    const { lineItems, total } = buildOnceOffInvoice(checked.lines, wantsVat ? this.tax : null, { vatNumber: vatSettings?.number });
+
+    const [ar, income, vat] = await Promise.all([
+      this.accounting.resolveAccount('ACCOUNTS_RECEIVABLE'),
+      this.accounting.resolveAccount('RENTAL_INCOME'),
+      this.accounting.resolveAccount('VAT_OUTPUT'),
+    ]);
+    const taxLine = lineItems.find((li) => li.kind === 'tax');
+    const net = Math.round((total - (taxLine?.amount ?? 0)) * 100) / 100;
+
+    return this.issue({
+      kind: 'once_off',
+      leaseId: lease.id,
+      tenantId: lease.tenantId ?? undefined,
+      period: today.slice(0, 7),
+      dueDate: input.dueDate,
+      lineItems,
+      total,
+      ar: ar.id,
+      credits: [
+        { accountId: income.id, credit: net },
+        ...(taxLine ? [{ accountId: vat.id, credit: taxLine.amount }] : []),
+      ],
+    });
+  }
+
+  /**
+   * Email an issued invoice to the tenant again (with its PDF). Built from the
+   * stored invoice, so a resend is exactly what was issued.
+   */
+  async resend(invoiceId: string): Promise<{ queued: boolean; reason?: string }> {
+    const invoice = await this.tenant.getRepository(Invoice).findOne({ where: { id: invoiceId } });
+    if (!invoice) throw new NotFoundException('Invoice not found');
+    if (invoice.status === 'void') throw new BadRequestException('A void invoice is not sent.');
+    const [lease] = await this.tenant.getManager().query(`SELECT tenant_id AS "tenantId" FROM leases WHERE id = $1`, [invoice.leaseId]);
+    const tenantId = invoice.tenantId ?? lease?.tenantId;
+    if (!tenantId) return { queued: false, reason: 'no_tenant' };
+    await this.notifyIssued(invoice, tenantId, undefined, ['email']);
+    return { queued: true };
+  }
+
+  /**
+   * The one way an invoice comes into being: ledger posting, number, row,
+   * utility readings claimed, tenant told — all inside the caller's
+   * transaction, so a failure anywhere leaves no trace and no gap in the
+   * numbering.  Dr Accounts Receivable total / Cr each credit.
+   */
+  private async issue(p: {
+    kind: InvoiceKind;
+    leaseId: string;
+    tenantId?: string;
+    period: string;
+    dueDate: string;
+    lineItems: InvoiceLineItem[];
+    total: number;
+    ar: string;
+    credits: Array<{ accountId: string; credit: number }>;
+    billedReadingIds?: string[];
+    documentUrl?: string;
+  }): Promise<Invoice> {
+    const txnId = await this.ledger.post({
+      lines: [
+        { accountId: p.ar, debit: p.total, entityRef: `lease:${p.leaseId}` },
+        ...p.credits.filter((c) => c.credit > 0),
+      ],
+    });
+
+    const vendorId = this.tenant.vendorId ?? '';
+    const number = await nextInvoiceNumber(this.tenant.getManager(), vendorId);
+    const repo = this.tenant.getRepository(Invoice);
+    const saved = await repo.save(repo.create({
+      vendorId: vendorId || undefined,
+      number,
+      kind: p.kind,
+      leaseId: p.leaseId,
+      tenantId: p.tenantId,
+      period: p.period,
+      dueDate: p.dueDate,
+      status: 'issued',
+      total: p.total,
+      lineItems: p.lineItems,
+      ledgerTxnId: txnId,
+    }));
+
+    if (p.billedReadingIds && p.billedReadingIds.length > 0) {
       await this.tenant.getManager().query(
         `UPDATE utility_readings SET invoice_id = $1, updated_at = now()
           WHERE id = ANY($2::uuid[]) AND invoice_id IS NULL`,
-        [saved.id, billedReadingIds],
+        [saved.id, p.billedReadingIds],
       );
     }
-    this.logger.debug(`Invoice ${saved.id} (${input.period}) total ${total} txn ${txnId}`);
+    this.logger.debug(`Invoice ${number} (${p.kind} ${p.period}) total ${p.total} txn ${txnId}`);
 
-    if (input.tenantId) {
-      // Empty unless VAT was charged; then the tenant sees the split and the
-      // agency's VAT number, as a tax invoice must state.
-      const vatBreakdown = taxLine
-        ? ` (subtotal ZAR ${(total - taxLine.amount).toFixed(2)} + VAT ZAR ${taxLine.amount.toFixed(2)}` +
-          (taxLine.vatNumber ? `, VAT no. ${taxLine.vatNumber})` : ')')
-        : '';
-      // Where the rent is for, so the email can say so. RLS-scoped read.
-      const [where] = await this.tenant.getManager().query(
-        `SELECT u.label AS "unitLabel", p.name AS "propertyName"
-           FROM leases l JOIN units u ON u.id = l.unit_id JOIN properties p ON p.id = u.property_id
-          WHERE l.id = $1`,
-        [input.leaseId],
-      );
-      await this.notifications.enqueue({
-        vendorId: this.tenant.vendorId ?? '',
-        userId: input.tenantId,
-        template: 'RENT_INVOICE_ISSUED',
-        payload: {
-          period: input.period, amount: total.toFixed(2), vatBreakdown, dueDate: input.dueDate, currency: 'ZAR',
-          // For the invoice layout (templates.ts → rentInvoiceEmail).
-          lines: lineItems,
-          reference: invoiceReference(saved.id, input.period),
-          issuedOn: new Date().toISOString().slice(0, 10),
-          unitLabel: where?.unitLabel ?? '',
-          propertyName: where?.propertyName ?? '',
-          invoiceLink: input.documentUrl ? `\n\nView your invoice here: ${input.documentUrl}` : '',
-          invoiceUrl: input.documentUrl ?? '',
-        },
-      });
-    }
+    if (p.tenantId) await this.notifyIssued(saved, p.tenantId, p.documentUrl);
     return saved;
+  }
+
+  private async notifyIssued(invoice: Invoice, tenantId: string, documentUrl?: string, channels?: Array<'email' | 'push'>): Promise<void> {
+    const lines = invoice.lineItems ?? [];
+    const taxLine = lines.find((li) => li.kind === 'tax');
+    const total = Number(invoice.total);
+    // Empty unless VAT was charged; then the tenant sees the split and the
+    // agency's VAT number, as a tax invoice must state.
+    const vatBreakdown = taxLine
+      ? ` (subtotal ZAR ${(total - taxLine.amount).toFixed(2)} + VAT ZAR ${Number(taxLine.amount).toFixed(2)}` +
+        (taxLine.vatNumber ? `, VAT no. ${taxLine.vatNumber})` : ')')
+      : '';
+    // Where the charge is for, so the email can say so. RLS-scoped read.
+    const [where] = await this.tenant.getManager().query(
+      `SELECT u.label AS "unitLabel", p.name AS "propertyName"
+         FROM leases l JOIN units u ON u.id = l.unit_id JOIN properties p ON p.id = u.property_id
+        WHERE l.id = $1`,
+      [invoice.leaseId],
+    );
+    const issuedOn = invoice.createdAt ? saToday(new Date(invoice.createdAt)) : saToday();
+    await this.notifications.enqueue({
+      vendorId: this.tenant.vendorId ?? '',
+      userId: tenantId,
+      template: invoice.kind === 'once_off' ? 'INVOICE_ISSUED' : 'RENT_INVOICE_ISSUED',
+      ...(channels ? { channels } : {}),
+      payload: {
+        period: invoice.period, amount: total.toFixed(2), vatBreakdown, dueDate: invoice.dueDate, currency: 'ZAR',
+        // For the invoice layout (templates.ts → rentInvoiceEmail).
+        lines,
+        number: invoice.number ?? '',
+        // The reference the bank-statement matcher recognises (statement-import.ts).
+        reference: payerReference(invoice.id),
+        issuedOn,
+        unitLabel: where?.unitLabel ?? '',
+        propertyName: where?.propertyName ?? '',
+        invoiceLink: documentUrl ? `\n\nView your invoice here: ${documentUrl}` : '',
+        invoiceUrl: documentUrl ?? '',
+        // The notifications processor attaches this invoice's PDF to the email.
+        invoiceId: invoice.id,
+      },
+    });
   }
 
   /**
@@ -166,11 +290,7 @@ export class InvoiceService {
   }
 }
 
-/**
- * A human reference for an invoice: INV-202611-3F9A2C. Derived from the
- * period and the invoice id, so it is stable and unique per invoice — but it
- * is NOT a sequential serial number, which SARS expects on a tax invoice.
- */
-export function invoiceReference(id: string, period: string): string {
-  return `INV-${period.replace('-', '')}-${id.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+/** Today's date in South Africa, YYYY-MM-DD. */
+export function saToday(at: Date = new Date()): string {
+  return new Date(at.getTime() + 2 * 3600 * 1000).toISOString().slice(0, 10);
 }

@@ -56,6 +56,7 @@ export class StatementsService {
     // predicate was only ever restating what the policy enforces.
     return this.tenant.getManager().query(`
       SELECT i.id,
+             i.number                 AS number,
              i.tenant_id              AS "tenantId",
              i.period                 AS period,
              i.due_date::text         AS "dueDate",

@@ -96,3 +96,62 @@ export function buildRentInvoice(
   const total = round2(lineItems.reduce((s, li) => s + li.amount, 0));
   return { lineItems, total };
 }
+
+export interface OnceOffLineInput {
+  description: string;
+  amount: number; // tax-exclusive, major units
+  vat?: boolean;
+}
+
+export const ONCE_OFF_MAX_LINES = 20;
+export const ONCE_OFF_MAX_AMOUNT = 10_000_000;
+
+/**
+ * Check and normalise a once-off invoice's lines. Returns the reason it is
+ * refused, in words staff can act on, or the cleaned lines. Pure, so the rules
+ * are tested without a database.
+ */
+export function checkOnceOffLines(raw: unknown): { error: string } | { lines: OnceOffLineInput[] } {
+  if (!Array.isArray(raw) || raw.length === 0) return { error: 'Add at least one line.' };
+  if (raw.length > ONCE_OFF_MAX_LINES) return { error: `An invoice can have at most ${ONCE_OFF_MAX_LINES} lines.` };
+  const lines: OnceOffLineInput[] = [];
+  for (const [i, r] of raw.entries()) {
+    const description = String((r as any)?.description ?? '').trim().replace(/\s+/g, ' ');
+    const amount = Number((r as any)?.amount);
+    if (!description) return { error: `Line ${i + 1} needs a description.` };
+    if (description.length > 200) return { error: `Line ${i + 1}: keep the description under 200 characters.` };
+    if (!Number.isFinite(amount) || amount <= 0) return { error: `Line ${i + 1} needs an amount above zero.` };
+    if (amount > ONCE_OFF_MAX_AMOUNT) return { error: `Line ${i + 1}: that amount is too large for one line.` };
+    if (Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) return { error: `Line ${i + 1}: use rands and cents (two decimals at most).` };
+    lines.push({ description, amount: round2(amount), vat: (r as any)?.vat === true });
+  }
+  return { lines };
+}
+
+/**
+ * A once-off invoice: each line is a 'charge'; VAT, when `tax` is given, on the
+ * lines marked `vat` only — a damage recovery and an agency fee can sit on one
+ * invoice with different VAT treatment.
+ */
+export function buildOnceOffInvoice(
+  lines: OnceOffLineInput[],
+  tax: TaxProfile | null,
+  opts: { vatNumber?: string } = {},
+): RentInvoiceParts {
+  const lineItems: InvoiceLineItem[] = lines.map((l) => ({
+    kind: 'charge', description: l.description, amount: round2(l.amount), ...(tax && l.vat ? { vatable: true } : {}),
+  }));
+  const taxable = lines.filter((l) => l.vat).reduce((s, l) => s + l.amount, 0);
+  if (tax && taxable > 0) {
+    const taxAmount = round2(tax.computeTax(taxable));
+    if (taxAmount > 0) {
+      lineItems.push({
+        kind: 'tax',
+        description: `VAT @ ${tax.ratePct}%`,
+        amount: taxAmount,
+        ...(opts.vatNumber ? { vatNumber: opts.vatNumber } : {}),
+      });
+    }
+  }
+  return { lineItems, total: round2(lineItems.reduce((s, li) => s + li.amount, 0)) };
+}

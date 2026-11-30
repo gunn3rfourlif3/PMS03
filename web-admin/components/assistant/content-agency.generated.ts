@@ -137,6 +137,23 @@ export const AGENCY_CONTENT: Record<string, AgencyEntryKeys> = {
     ],
     manualSection: "Payments",
   },
+  "/invoices": {
+    titleKey: 'assistant.staff.invoices.title',
+    purposeKey: 'assistant.staff.invoices.purpose',
+    questions: [
+      { qKey: 'assistant.staff.invoices.q1', aKey: 'assistant.staff.invoices.a1' },
+      { qKey: 'assistant.staff.invoices.q2', aKey: 'assistant.staff.invoices.a2' },
+      { qKey: 'assistant.staff.invoices.q3', aKey: 'assistant.staff.invoices.a3' },
+      { qKey: 'assistant.staff.invoices.q4', aKey: 'assistant.staff.invoices.a4' },
+      { qKey: 'assistant.staff.invoices.q5', aKey: 'assistant.staff.invoices.a5' },
+      { qKey: 'assistant.staff.invoices.q6', aKey: 'assistant.staff.invoices.a6' },
+      { qKey: 'assistant.staff.invoices.q7', aKey: 'assistant.staff.invoices.a7' },
+      { qKey: 'assistant.staff.invoices.q8', aKey: 'assistant.staff.invoices.a8' },
+      { qKey: 'assistant.staff.invoices.q9', aKey: 'assistant.staff.invoices.a9' },
+      { qKey: 'assistant.staff.invoices.q10', aKey: 'assistant.staff.invoices.a10' },
+    ],
+    manualSection: "Invoices",
+  },
   "/statements": {
     titleKey: 'assistant.staff.statements.title',
     purposeKey: 'assistant.staff.statements.purpose',

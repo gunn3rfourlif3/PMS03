@@ -18,6 +18,8 @@ export interface DeliveryRequest {
    * domain, real mailbox or alias) or the relay will refuse it.
    */
   from?: { email: string; name?: string };
+  /** Email only — files to attach (an invoice PDF). Other channels ignore them. */
+  attachments?: Array<{ filename: string; content: Buffer; contentType: string }>;
   /**
    * WhatsApp only. Business-initiated WhatsApp messages must use a pre-approved
    * template; `vars` fill the body's {{1}},{{2}}… in order. `kind: 'auth'` adds

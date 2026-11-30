@@ -56,6 +56,7 @@ export class SmtpEmailProvider implements ChannelProvider {
         subject: req.subject,
         text: req.body,
         ...(req.html ? { html: req.html } : {}),
+        ...(req.attachments?.length ? { attachments: req.attachments } : {}),
         ...(req.replyTo
           ? { replyTo: req.replyTo.name ? `${req.replyTo.name} <${req.replyTo.email}>` : req.replyTo.email }
           : {}),
@@ -109,6 +110,9 @@ export class SendGridEmailProvider implements ChannelProvider {
           // Don't rewrite links for click-tracking — keeps hrefs clean and lets
           // "click here" anchors stay tidy.
           tracking_settings: { click_tracking: { enable: false, enable_text: false } },
+          ...(req.attachments?.length
+            ? { attachments: req.attachments.map((a) => ({ content: a.content.toString('base64'), filename: a.filename, type: a.contentType, disposition: 'attachment' })) }
+            : {}),
         }),
       });
       if (!res.ok) return { ok: false, error: `sendgrid ${res.status}` };

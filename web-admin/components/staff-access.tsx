@@ -53,6 +53,7 @@ export const NAV_AREA: Record<string, Area> = {
   '/documents': 'leases',
   '/agents': 'leases',
   '/payments': 'payments',
+  '/invoices': 'billing',
   '/statements': 'payments',
   '/owners': 'owners',
   '/providers': 'properties',

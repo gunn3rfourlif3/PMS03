@@ -20,6 +20,8 @@ import { allowedChannels, NotificationPrefs } from './preferences';
 import { Notification } from './notification.entity';
 import { NotificationPreference } from './notification-preference.entity';
 import { NotifyInput } from './notifications.service';
+import { loadInvoiceDocument, renderInvoiceHtml } from '@modules/billing/invoice-document';
+import { htmlToPdf } from '@common/pdf/html-to-pdf';
 
 /**
  * Async multi-channel fan-out. Per job: resolve recipient + preferences
@@ -70,6 +72,10 @@ export class NotificationsProcessor extends WorkerHost {
         payload,
         brand,
       );
+      // An invoice email carries the invoice as a PDF. Prepared before any
+      // channel sends, so a retry below never repeats a push already sent.
+      const attachments = channels.includes('email') ? await this.invoicePdf(job, input) : undefined;
+
       const repo = this.tenant.getRepository(Notification);
 
       let sent = 0;
@@ -90,7 +96,7 @@ export class NotificationsProcessor extends WorkerHost {
         } else {
           const res = await provider.send({
             to: destination, subject, body,
-            ...(channel === 'email' ? { html, ...agencySender(brand) } : {}),
+            ...(channel === 'email' ? { html, ...agencySender(brand), ...(attachments ? { attachments } : {}) } : {}),
           });
           row.status = res.ok ? 'sent' : 'failed';
           row.providerRef = res.providerRef;
@@ -102,6 +108,35 @@ export class NotificationsProcessor extends WorkerHost {
       }
       return { sent };
     });
+  }
+
+  /**
+   * The PDF of the invoice an email is about, or undefined to send without it.
+   *
+   * The invoice is saved in the transaction that queued this job — a bill run
+   * holds one transaction for a whole agency — so it may not be visible yet.
+   * Then the job is retried (queue backoff) rather than sent without the PDF;
+   * on the last attempt it goes without. A render failure (no Chromium on the
+   * machine) also sends without: the tenant still gets the invoice in the email
+   * body, which is better than no invoice at all.
+   */
+  private async invoicePdf(job: Job, input: NotifyInput): Promise<Array<{ filename: string; content: Buffer; contentType: string }> | undefined> {
+    const invoiceId = typeof input.payload?.invoiceId === 'string' ? input.payload.invoiceId : '';
+    if (!invoiceId) return undefined;
+    const doc = await loadInvoiceDocument(this.tenant.getManager(), invoiceId);
+    if (!doc) {
+      const last = job.attemptsMade + 1 >= (job.opts?.attempts ?? 1);
+      if (!last) throw new Error(`Invoice ${invoiceId} not visible yet; retrying for its PDF`);
+      this.logger.warn(`Invoice ${invoiceId} not found; emailing without the PDF`);
+      return undefined;
+    }
+    try {
+      const content = await htmlToPdf(renderInvoiceHtml(doc));
+      return [{ filename: `${doc.number || 'invoice'}.pdf`, content, contentType: 'application/pdf' }];
+    } catch (e: any) {
+      this.logger.error(`Invoice PDF failed for ${invoiceId}: ${e?.message ?? e}`);
+      return undefined;
+    }
   }
 
   /** First name only: "Hi Thandi," not "Hi Thandi Mokoena,". */

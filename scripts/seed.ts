@@ -70,7 +70,7 @@ async function main() {
   }
   async function invoice(vendor: string, leaseId: string, tenantId: string, period: string, due: string, status: string, tot: number, rent: number): Promise<string> {
     await q(`INSERT INTO invoices (vendor_id,lease_id,tenant_id,period,due_date,status,total,line_items,late_fee_applied)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9) ON CONFLICT (vendor_id,lease_id,period) DO NOTHING`,
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9) ON CONFLICT (vendor_id,lease_id,period) WHERE kind = 'monthly' DO NOTHING`,
       [vendor, leaseId, tenantId, period, due, status, tot, JSON.stringify(li(rent)), status === 'overdue']);
     return (await first(`SELECT id FROM invoices WHERE vendor_id=$1 AND lease_id=$2 AND period=$3`, [vendor, leaseId, period])).id;
   }

@@ -132,6 +132,18 @@ export async function downloadAuthed(path: string, fallbackName: string): Promis
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** An authenticated GET returning text (an invoice's HTML for the print view). */
+export async function fetchAuthedText(path: string): Promise<string> {
+  const token = auth.get();
+  const res = await fetch(`${API_BASE}${path}`, { headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+  if (handleUnauthorized(res.status, !!token)) throw new Error('Your session has expired. Please sign in again.');
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ message: res.statusText }));
+    throw new Error(body.message || `Request failed (${res.status})`);
+  }
+  return res.text();
+}
+
 /** Derive the thumbnail URL for a stored image (server writes <id>_thumb.<ext>). */
 export function thumbUrl(url: string): string {
   return url ? url.replace(/\.([a-zA-Z0-9]+)(\?.*)?$/, '_thumb.$1$2') : url;
@@ -553,4 +565,18 @@ export const api = {
   adminStaffLimit: (vendorId: string) => req(`/admin/agencies/${vendorId}/staff-limit`),
   setAdminStaffLimit: (vendorId: string, limit: number | null) => req(`/admin/agencies/${vendorId}/staff-limit`, { method: 'PUT', body: JSON.stringify({ limit }) }),
   updateVatSettings: (body: { registered: boolean; number?: string }) => req('/settings/vat', { method: 'PUT', body: JSON.stringify(body) }),
+  // Tenant invoices: the list, a once-off invoice, resend. The document itself
+  // is fetchAuthedText('/invoices/:id/html') and downloadAuthed('/invoices/:id/pdf').
+  invoices: (q: { kind?: string; status?: string; q?: string; limit?: number; offset?: number }) => {
+    const p = new URLSearchParams();
+    Object.entries(q).forEach(([k, v]) => { if (v !== undefined && v !== '') p.set(k, String(v)); });
+    return req(`/invoices?${p.toString()}`);
+  },
+  invoiceLeaseOptions: (q: string) => req(`/invoices/lease-options?q=${encodeURIComponent(q)}`),
+  createInvoice: (b: { leaseId: string; dueDate: string; lines: Array<{ description: string; amount: number; vat?: boolean }> }) =>
+    req('/invoices', { method: 'POST', body: JSON.stringify(b) }),
+  resendInvoice: (id: string) => req(`/invoices/${id}/resend`, { method: 'POST' }),
+  bankingSettings: () => req('/settings/banking'),
+  updateBankingSettings: (b: { bank: string; accountHolder: string; accountType?: string; accountNumber: string; branchCode: string }) =>
+    req('/settings/banking', { method: 'PUT', body: JSON.stringify(b) }),
 };

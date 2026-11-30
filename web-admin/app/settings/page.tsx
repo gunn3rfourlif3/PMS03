@@ -1,11 +1,13 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Palette, Type, Phone, ImageIcon, Save, FileText, Upload, Trash2, ExternalLink, Building2, Receipt, Zap } from 'lucide-react';
+import { Palette, Type, Phone, ImageIcon, Save, FileText, Upload, Trash2, ExternalLink, Building2, Receipt, Zap, Landmark } from 'lucide-react';
 import { api, auth } from '@/lib/api';
 import { applyTheme } from '@/lib/branding';
 import { GlassCard, PageHeader, Button, Field } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
+import { useStaffAccess } from '@/components/staff-access';
+import { ZA_BANKS } from '@/lib/za-banks';
 import type { MessageKey } from '@shared/i18n';
 
 /* `key` is the branding field name sent to the API; the label is now derived
@@ -128,6 +130,7 @@ export default function SettingsPage() {
       </GlassCard>
 
       <VatCard />
+      <BankingCard />
       <UtilitiesBillingCard />
 
       <GlassCard className="mt-4">
@@ -288,6 +291,62 @@ function UtilitiesBillingCard() {
         <input type="checkbox" checked={on} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
         {t('settings.utilities.bill')}
       </label>
+    </GlassCard>
+  );
+}
+
+/**
+ * The account tenants pay into, printed under "How to pay" on every invoice.
+ * Only the owner can change it (the API refuses anyone else): a changed
+ * account number is how payment fraud starts, so the card says who changed it
+ * last and when. Picking a bank fills its universal branch code.
+ */
+function BankingCard() {
+  const { t, date } = useLocale();
+  const { isOwner } = useStaffAccess();
+  const empty = { bank: '', accountHolder: '', accountType: '', accountNumber: '', branchCode: '' };
+  const [v, setV] = useState<typeof empty | null>(null);
+  const [meta, setMeta] = useState<{ updatedAt?: string; updatedBy?: string }>({});
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const take = (b: any) => {
+    setV(b ? { bank: b.bank ?? '', accountHolder: b.accountHolder ?? '', accountType: b.accountType ?? '', accountNumber: b.accountNumber ?? '', branchCode: b.branchCode ?? '' } : empty);
+    setMeta(b ? { updatedAt: b.updatedAt, updatedBy: b.updatedBy } : {});
+  };
+  useEffect(() => { api.bankingSettings().then((r) => take(r?.banking)).catch(() => take(null)); /* eslint-disable-next-line */ }, []);
+  if (!v) return null;
+
+  const pickBank = (name: string) => {
+    const known = ZA_BANKS.find((b) => b.name === name);
+    setV({ ...v, bank: name, ...(known ? { branchCode: known.branchCode } : {}) });
+  };
+  const save = async () => {
+    setBusy(true); setNote(null);
+    try { const r = await api.updateBankingSettings(v); take(r?.banking); setNote({ ok: true, text: t('settings.banking.saved') }); }
+    catch (e: any) { setNote({ ok: false, text: e.message }); }
+    finally { setBusy(false); }
+  };
+  const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.value });
+
+  return (
+    <GlassCard className="mt-4">
+      <div className="mb-1 flex items-center gap-2 font-heading text-lg font-bold"><Landmark size={18} /> {t('settings.banking.title')}</div>
+      <p className="mb-4 max-w-prose text-sm text-muted">{t('settings.banking.blurb')}</p>
+      {note && <div className={`mb-3 rounded-xl px-3 py-2 text-sm ${note.ok ? 'text-brand' : 'bg-dangerbg text-danger'}`} style={note.ok ? { background: 'color-mix(in srgb, var(--brand) 12%, transparent)' } : undefined}>{note.text}</div>}
+      <fieldset disabled={!isOwner} className="grid gap-3 sm:grid-cols-2">
+        <Field label={t('settings.banking.bank')}>
+          <input className="input" list="za-banks" value={v.bank} onChange={(e) => pickBank(e.target.value)} placeholder="First National Bank (FNB)" />
+          <datalist id="za-banks">{ZA_BANKS.map((b) => <option key={b.name} value={b.name} />)}</datalist>
+        </Field>
+        <Field label={t('settings.banking.accountHolder')}><input className="input" value={v.accountHolder} onChange={set('accountHolder')} /></Field>
+        <Field label={t('settings.banking.accountType')}><input className="input" value={v.accountType} onChange={set('accountType')} placeholder={t('settings.banking.accountTypeHint')} /></Field>
+        <Field label={t('settings.banking.accountNumber')}><input className="input tabular-nums" inputMode="numeric" value={v.accountNumber} onChange={set('accountNumber')} /></Field>
+        <Field label={t('settings.banking.branchCode')}><input className="input tabular-nums" inputMode="numeric" value={v.branchCode} onChange={set('branchCode')} /></Field>
+      </fieldset>
+      {meta.updatedAt && <p className="mt-3 text-xs text-muted">{t('settings.banking.lastChanged', { who: meta.updatedBy || t('common.none'), when: date(meta.updatedAt) })}</p>}
+      {!isOwner && <p className="mt-3 text-xs text-muted">{t('settings.banking.ownerOnly')}</p>}
+      {isOwner && <div className="mt-3"><Button variant="ghost" onClick={save} loading={busy}><Save size={15} /> {t('settings.banking.save')}</Button></div>}
     </GlassCard>
   );
 }
