@@ -576,6 +576,8 @@ export const api = {
   createInvoice: (b: { leaseId: string; dueDate: string; lines: Array<{ description: string; amount: number; vat?: boolean }> }) =>
     req('/invoices', { method: 'POST', body: JSON.stringify(b) }),
   resendInvoice: (id: string) => req(`/invoices/${id}/resend`, { method: 'POST' }),
+  tenantArrears: (asAt: string, basis: 'due' | 'month') => req(`/reporting/tenant-arrears?asAt=${asAt}&basis=${basis}`),
+  remindArrears: (tenantId: string) => req(`/invoices/remind-arrears/${tenantId}`, { method: 'POST' }),
   bankingSettings: () => req('/settings/banking'),
   updateBankingSettings: (b: { bank: string; accountHolder: string; accountType?: string; accountNumber: string; branchCode: string }) =>
     req('/settings/banking', { method: 'PUT', body: JSON.stringify(b) }),

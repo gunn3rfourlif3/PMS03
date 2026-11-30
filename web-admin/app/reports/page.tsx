@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Download, RefreshCw } from 'lucide-react';
+import { ArrowRight, Download, RefreshCw } from 'lucide-react';
+import Link from 'next/link';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { api, auth } from '@/lib/api';
 import { GlassCard, PageHeader, Button, Field, Donut, BentoTile } from '@/components/ui';
@@ -113,6 +114,16 @@ export default function ReportsPage() {
           <Row label={t('reports.row.managementFees')} value={income ? money(income.managementFees) : t('common.none')} />
           <Row label={t('reports.row.expenses')} value={income ? `(${money(income.expenses)})` : t('common.none')} danger />
           <Row label={t('reports.row.netOperating')} value={income ? money(income.netOperating) : t('common.none')} bold />
+        </div>
+      </GlassCard>
+
+      <GlassCard className="mt-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="font-heading text-base font-bold text-ink">{t('arrears.title')}</div>
+            <p className="mt-1 text-sm text-muted">{t('arrears.cardBlurb')}</p>
+          </div>
+          <Link href="/reports/arrears"><Button>{t('arrears.open')} <ArrowRight size={15} /></Button></Link>
         </div>
       </GlassCard>
 

@@ -8,7 +8,7 @@ import { EmailBrand } from '@common/email/email-brand';
  * identifiers referenced by domain events.
  */
 export type TemplateKey =
-  | 'RENT_INVOICE_ISSUED' | 'INVOICE_ISSUED' | 'PAYMENT_RECEIVED' | 'RENT_OVERDUE'
+  | 'RENT_INVOICE_ISSUED' | 'INVOICE_ISSUED' | 'ARREARS_REMINDER' | 'PAYMENT_RECEIVED' | 'RENT_OVERDUE'
   | 'DEBIT_ORDER_STOPPED' | 'DEBIT_ORDER_STOPPED_AGENCY';
 
 export interface Template {
@@ -110,6 +110,43 @@ function rentInvoiceEmail(p: Record<string, unknown>, brand: EmailBrand): EmailO
   };
 }
 
+/**
+ * A reminder of everything a tenant owes: one line per unpaid invoice with its
+ * number, what it was for, when it was due and the reference to pay it with.
+ */
+function arrearsReminderEmail(p: Record<string, unknown>, brand: EmailBrand): EmailOptions | null {
+  const items = Array.isArray(p.invoices) ? (p.invoices as Array<Record<string, unknown>>) : null;
+  if (!items || items.length === 0) return null;
+  const bank = p.bank as { bank: string; accountHolder: string; accountNumber: string; branchCode: string } | null;
+  const label = (i: Record<string, unknown>) => {
+    const what = String(i.description ?? '').replace(/\b\d{4}-\d{2}\b/g, (m) => periodLabel(m)) || periodLabel(i.period);
+    return [i.number, what, `due ${dateLabel(i.dueDate)}`, `ref ${i.reference}`].filter(Boolean).join(' · ');
+  };
+  return {
+    eyebrow: 'Payment reminder',
+    preheader: `${zar(p.total)} outstanding on your account`,
+    heading: 'Your account is in arrears',
+    paragraphs: [
+      `Hi ${p.name || 'there'},`,
+      `Our records show ${items.length === 1 ? 'the invoice below is' : `the ${items.length} invoices below are`} unpaid. Please pay the total, quoting each invoice's reference so the payment is matched to it.`,
+      ...(bank ? [`Pay by EFT to ${bank.accountHolder}, ${bank.bank}, account ${bank.accountNumber}, branch code ${bank.branchCode}.`] : []),
+      'If you have already paid, please reply with your proof of payment and accept our thanks.',
+    ],
+    invoice: {
+      amountDue: zar(p.total),
+      dueLabel: 'Overdue',
+      meta: [
+        { label: 'Unpaid invoices', value: String(items.length) },
+        { label: 'As at', value: dateLabel(p.issuedOn) },
+      ],
+      lines: items.map((i) => ({ description: label(i), amount: zar(i.amount) })),
+      total: zar(p.total),
+    },
+    buttons: [],
+    footerNote: brand.contact?.email ? `Questions about your account? Email ${brand.contact.email}.` : undefined,
+  };
+}
+
 export const TEMPLATES: Record<TemplateKey, Template> = {
   RENT_INVOICE_ISSUED: {
     key: 'RENT_INVOICE_ISSUED',
@@ -123,6 +160,13 @@ export const TEMPLATES: Record<TemplateKey, Template> = {
       urlKey: 'invoiceUrl',
     },
     buildEmail: rentInvoiceEmail,
+  },
+  ARREARS_REMINDER: {
+    key: 'ARREARS_REMINDER',
+    defaultChannels: ['email'],
+    subject: 'Payment reminder: {{currency}} {{total}} outstanding',
+    body: 'Hi {{name}}, our records show {{currency}} {{total}} unpaid across {{count}} invoice(s). Please pay quoting each invoice reference, or reply with proof of payment if you have already paid.',
+    buildEmail: arrearsReminderEmail,
   },
   // A once-off invoice from staff (damage, a key, a fee). Same layout as the
   // rent invoice; the processor tells the builder which wording to use.

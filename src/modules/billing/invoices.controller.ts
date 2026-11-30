@@ -101,6 +101,12 @@ export class InvoicesController {
     );
   }
 
+  /** Email a tenant a reminder of everything they owe (Reports → Arrears by tenant). */
+  @Post('remind-arrears/:tenantId')
+  remindArrears(@Param('tenantId', ParseUUIDPipe) tenantId: string) {
+    return this.invoices.remindArrears(tenantId);
+  }
+
   /** A once-off invoice. Issued at once: posted, numbered and emailed. */
   @Post()
   async create(@Body() body: CreateOnceOffInput) {

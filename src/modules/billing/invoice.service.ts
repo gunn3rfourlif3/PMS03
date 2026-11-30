@@ -9,6 +9,7 @@ import { Invoice, InvoiceKind, InvoiceLineItem } from './invoice.entity';
 import { buildOnceOffInvoice, buildRentInvoice, checkOnceOffLines } from './invoice-calc';
 import { nextInvoiceNumber } from './invoice-number';
 import { payerReference } from '@providers/payment/stitch-refs';
+import { invoiceOutstanding, OWING_INVOICE_STATUSES } from '@common/database/invoice-outstanding';
 import { buildRecoveryLines, RecoverableReading } from '@modules/utilities/utility-recovery';
 import { VatSettingsService } from './vat-settings.service';
 
@@ -167,6 +168,53 @@ export class InvoiceService {
     if (!tenantId) return { queued: false, reason: 'no_tenant' };
     await this.notifyIssued(invoice, tenantId, undefined, ['email']);
     return { queued: true };
+  }
+
+  /**
+   * Email a tenant everything they owe today: each unpaid invoice with its
+   * number, reference and amount, the total, and how to pay. At most one a day
+   * per tenant, so a double click — or two staff members — cannot send twice.
+   */
+  async remindArrears(tenantId: string): Promise<{ queued: true; total: number; invoices: number }> {
+    const m = this.tenant.getManager();
+    const [recent] = await m.query(
+      `SELECT 1 FROM notifications
+        WHERE user_id = $1 AND template = 'ARREARS_REMINDER' AND created_at > now() - interval '24 hours'
+        LIMIT 1`,
+      [tenantId],
+    );
+    if (recent) throw new BadRequestException('A reminder was already sent to this tenant in the last 24 hours.');
+    const owing: Array<{ id: string; number: string | null; period: string; kind: string; dueDate: string; outstanding: number; firstLine: string | null }> = await m.query(
+      `SELECT i.id, i.number, i.period, i.kind, i.due_date::text AS "dueDate",
+              (i.line_items->0->>'description') AS "firstLine",
+              ${invoiceOutstanding('i')}::float8 AS outstanding
+         FROM invoices i
+         LEFT JOIN leases l ON l.id = i.lease_id
+        WHERE COALESCE(i.tenant_id, l.tenant_id) = $1
+          AND i.status IN ${OWING_INVOICE_STATUSES}
+          AND ${invoiceOutstanding('i')} > 0.004
+        ORDER BY i.due_date`,
+      [tenantId],
+    );
+    if (owing.length === 0) throw new BadRequestException('This tenant owes nothing on their invoices.');
+    const total = Math.round(owing.reduce((s, i) => s + Number(i.outstanding), 0) * 100) / 100;
+    const bank = await this.vatSettings.getBanking();
+    await this.notifications.enqueue({
+      vendorId: this.tenant.vendorId ?? '',
+      userId: tenantId,
+      template: 'ARREARS_REMINDER',
+      channels: ['email'],
+      payload: {
+        total: total.toFixed(2), count: String(owing.length), currency: 'ZAR',
+        invoices: owing.map((i) => ({
+          number: i.number ?? '', period: i.period, kind: i.kind, dueDate: i.dueDate,
+          description: i.firstLine ?? '', amount: Number(i.outstanding), reference: payerReference(i.id),
+        })),
+        bank: bank ? { bank: bank.bank, accountHolder: bank.accountHolder, accountNumber: bank.accountNumber, branchCode: bank.branchCode } : null,
+        issuedOn: saToday(),
+      },
+    });
+    return { queued: true, total, invoices: owing.length };
   }
 
   /**

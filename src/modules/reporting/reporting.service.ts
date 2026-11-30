@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { TenantContextService } from '@common/tenancy/tenant-context.service';
 import { collectionRate } from './reporting-calc';
+import { ArrearsBasis, buildTenantArrears, LeaseInfo, OwingInvoice } from './tenant-arrears';
 import {
   invoiceOutstanding,
   OWING_INVOICE_STATUSES,
@@ -272,5 +273,94 @@ export class ReportingService {
     );
 
     return { asOf, summary: summarisePortfolio(units), units };
+  }
+
+  /**
+   * Arrears by tenant as at a date (tenant-arrears.ts does the arithmetic).
+   *
+   * "As at" is honest for the past: an invoice counts if it existed by then
+   * and only payments received by the end of that day reduce it, so the
+   * figure for 31 October is the same whenever it is run. An invoice "existed"
+   * from the earlier of its creation and its due date — imported and
+   * demo-seeded invoices carry a creation time later than the month they bill.
+   * Deposits are as held today.
+   */
+  async tenantArrears(asAt: string, basis: ArrearsBasis) {
+    const m = this.tenant.getManager();
+    // End of the as-at day in South Africa (UTC+2, no daylight saving).
+    const end = new Date(Date.parse(`${asAt}T00:00:00+02:00`) + 86400000).toISOString();
+    const allocSql = `jsonb_array_elements(CASE WHEN jsonb_typeof(p.allocation) = 'array' THEN p.allocation ELSE '[]'::jsonb END)`;
+
+    const invoices: OwingInvoice[] = await m.query(
+      `WITH alloc AS (
+         SELECT (a->>'invoiceId')::uuid AS invoice_id, SUM((a->>'amount')::numeric) AS amt
+           FROM payments p, ${allocSql} a
+          WHERE p.status = 'succeeded' AND COALESCE(p.received_at, p.created_at) < $1
+          GROUP BY 1)
+       SELECT i.id, i.number, i.kind, i.period, i.due_date::text AS "dueDate", i.lease_id AS "leaseId",
+              COALESCE(i.tenant_id, l.tenant_id) AS "tenantId",
+              (i.line_items->0->>'description') AS "firstLine",
+              (i.total - COALESCE(alloc.amt, 0))::float8 AS outstanding
+         FROM invoices i
+         LEFT JOIN alloc ON alloc.invoice_id = i.id
+         LEFT JOIN leases l ON l.id = i.lease_id
+        WHERE i.status <> 'void'
+          AND LEAST(i.created_at, i.due_date::timestamptz) < $1
+          AND i.total - COALESCE(alloc.amt, 0) > 0.004`,
+      [end],
+    );
+
+    const credits: Array<{ tenantId: string; credit: number }> = await m.query(
+      `SELECT p.tenant_id AS "tenantId",
+              SUM(p.amount - COALESCE((SELECT SUM((a->>'amount')::numeric) FROM ${allocSql} a), 0))::float8 AS credit
+         FROM payments p
+        WHERE p.status = 'succeeded' AND p.tenant_id IS NOT NULL AND COALESCE(p.received_at, p.created_at) < $1
+        GROUP BY 1
+       HAVING SUM(p.amount - COALESCE((SELECT SUM((a->>'amount')::numeric) FROM ${allocSql} a), 0)) > 0.004`,
+      [end],
+    );
+
+    const leaseIds = [...new Set(invoices.map((i) => i.leaseId))];
+    const creditTenants = credits.map((c) => c.tenantId);
+    const leases: LeaseInfo[] = leaseIds.length || creditTenants.length ? await m.query(
+      `SELECT l.id AS "leaseId", l.tenant_id AS "tenantId", l.status, u.label AS "unitLabel",
+              pr.id AS "propertyId", pr.name AS "propertyName", pr.owner_id AS "ownerId", o.name AS "ownerName",
+              tu.name AS "tenantName", tu.email AS "tenantEmail", tu.phone AS "tenantPhone",
+              COALESCE((SELECT SUM(d.amount) FROM deposits d WHERE d.lease_id = l.id AND d.status = 'held'), 0)::float8 AS deposit
+         FROM leases l
+         JOIN units u ON u.id = l.unit_id
+         JOIN properties pr ON pr.id = u.property_id
+         LEFT JOIN owners o ON o.id = pr.owner_id
+         LEFT JOIN users tu ON tu.id = l.tenant_id
+        WHERE l.id = ANY($1::uuid[]) OR l.tenant_id = ANY($2::uuid[])
+        ORDER BY (l.status = 'active') DESC, l.start_date DESC`,
+      [leaseIds, creditTenants],
+    ) : [];
+
+    const tenantIds = [...new Set([...leases.map((l) => l.tenantId).filter(Boolean) as string[], ...creditTenants])];
+    const lastPaid: Array<{ tenantId: string; date: string; amount: number }> = tenantIds.length ? await m.query(
+      `SELECT DISTINCT ON (p.tenant_id) p.tenant_id AS "tenantId",
+              to_char(COALESCE(p.received_at, p.created_at) AT TIME ZONE 'Africa/Johannesburg', 'YYYY-MM-DD') AS date,
+              p.amount::float8 AS amount
+         FROM payments p
+        WHERE p.status = 'succeeded' AND p.tenant_id = ANY($1::uuid[]) AND COALESCE(p.received_at, p.created_at) < $2
+        ORDER BY p.tenant_id, COALESCE(p.received_at, p.created_at) DESC`,
+      [tenantIds, end],
+    ) : [];
+    const reminders: Array<{ userId: string; at: string }> = tenantIds.length ? await m.query(
+      `SELECT user_id AS "userId", MAX(created_at)::text AS at
+         FROM notifications
+        WHERE template = 'ARREARS_REMINDER' AND user_id = ANY($1::uuid[])
+        GROUP BY user_id`,
+      [tenantIds],
+    ) : [];
+
+    const built = buildTenantArrears({
+      basis, asAt, invoices, leases,
+      credits: new Map(credits.map((c) => [c.tenantId, Number(c.credit)])),
+      lastPayments: new Map(lastPaid.map((p) => [p.tenantId, { date: p.date, amount: Number(p.amount) }])),
+      lastReminders: new Map(reminders.map((r) => [r.userId, r.at])),
+    });
+    return { asAt, basis, ...built };
   }
 }

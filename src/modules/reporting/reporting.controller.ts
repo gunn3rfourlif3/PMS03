@@ -72,6 +72,20 @@ export class ReportingController {
     return this.service.collectionSummary(period);
   }
 
+  /**
+   * Arrears by tenant: ?asAt=YYYY-MM-DD (default today, South Africa) and
+   * ?basis=due|month. Staff area: Reports. Filtering by property, owner and
+   * amount is done by the page, over the whole agency's list.
+   */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('vendor_owner', 'property_manager')
+  @Get('tenant-arrears')
+  tenantArrears(@Query('asAt') asAt?: string, @Query('basis') basis?: string) {
+    const today = new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);
+    const day = isIsoDate(asAt) && asAt! <= today ? asAt! : today;
+    return this.service.tenantArrears(day, basis === 'month' ? 'month' : 'due');
+  }
+
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('vendor_owner', 'property_manager')
   @Get('income/:period')
