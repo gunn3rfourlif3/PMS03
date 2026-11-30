@@ -14,7 +14,10 @@ import { useLocale } from '@/components/locale-provider';
 export default function InvoiceViewPage() {
   const router = useRouter();
   const { id } = useParams<{ id: string }>();
-  const issued = useSearchParams().get('issued');
+  const params = useSearchParams();
+  const issued = params.get('issued');
+  // Opened from the list's Print button: print as soon as the document is in.
+  const autoPrint = useRef(params.get('print') === '1');
   const { t } = useLocale();
   const frame = useRef<HTMLIFrameElement>(null);
   const [html, setHtml] = useState<string | null>(null);
@@ -62,7 +65,15 @@ export default function InvoiceViewPage() {
         {html ? (
           <iframe ref={frame} title={number} srcDoc={html} sandbox="allow-same-origin allow-modals"
             className="mx-auto block rounded-md bg-white shadow-soft" style={{ width: 794, height, border: 0 }}
-            onLoad={() => { const d = frame.current?.contentDocument; if (d) setHeight(Math.max(1123, d.documentElement.scrollHeight)); }} />
+            onLoad={() => {
+              const d = frame.current?.contentDocument;
+              if (d) setHeight(Math.max(1123, d.documentElement.scrollHeight));
+              if (autoPrint.current) {
+                autoPrint.current = false;
+                // Fonts are embedded; give them a beat to be applied before printing.
+                (d as any)?.fonts?.ready?.then(() => frame.current?.contentWindow?.print()) ?? frame.current?.contentWindow?.print();
+              }
+            }} />
         ) : !err && <div className="py-24 text-center text-sm text-muted">{t('invoices.loading')}</div>}
       </div>
     </div>

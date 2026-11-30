@@ -12,10 +12,10 @@ import { useLocale } from './locale-provider';
  * background polling alone won't keep it alive, so an idle session also expires
  * server-side. Per-tab timer (no cross-tab sharing) so the warning is reliable.
  *
- * Configure with NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES (default 10); keep in sync with
+ * Configure with NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES (default 15); keep in sync with
  * the API's SESSION_IDLE_MINUTES.
  */
-const IDLE_MIN = Math.max(1, Number(process.env.NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES ?? 10));
+const IDLE_MIN = Math.max(1, Number(process.env.NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES ?? 15));
 const IDLE_MS = IDLE_MIN * 60 * 1000;
 const WARN_MS = Math.min(60_000, Math.floor(IDLE_MS / 3)); // warn up to 60s before
 const REFRESH_EVERY = Math.floor(IDLE_MS / 2);

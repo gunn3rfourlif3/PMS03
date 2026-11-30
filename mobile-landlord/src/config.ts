@@ -22,4 +22,4 @@ export function brandKey(): string {
 
 // Idle auto-logout window (minutes). Keep in sync with the API's
 // SESSION_IDLE_MINUTES. Default 10.
-export const IDLE_TIMEOUT_MINUTES = Math.max(1, Number(process.env.EXPO_PUBLIC_IDLE_TIMEOUT_MINUTES ?? 10));
+export const IDLE_TIMEOUT_MINUTES = Math.max(1, Number(process.env.EXPO_PUBLIC_IDLE_TIMEOUT_MINUTES ?? 15));

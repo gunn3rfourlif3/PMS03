@@ -338,13 +338,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <StaffAccessProvider enabled={nav === NAV}>
-    <div className="min-h-screen lg:pl-[264px]">
-      <IdleTimeout />
+    <div className="min-h-screen lg:pl-[264px]" data-shell>
+      <div data-print-hide><IdleTimeout /></div>
       {/* Partner and agency staff both get the help panel; the panel itself
           decides what to show and renders nothing on an uncurated route. Admin
           and the owner portal are left out: neither has curated content, and
           the portal is a read-mostly surface for owners rather than staff. */}
-      {(nav === PARTNER_NAV || nav === NAV) && <AssistantPanel />}
+      {(nav === PARTNER_NAV || nav === NAV) && <div data-print-hide><AssistantPanel /></div>}
       {/* Desktop sidebar */}
       {/* The rail is a viewport-height panel and the nav outgrew it. With
           `justify-between` and no scroll region, 21 links pushed the language
@@ -353,7 +353,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           pinned inside the panel at any height. `min-h-0` is the load-bearing
           part: without it a flex child will not shrink below its content and
           the scroll never engages. */}
-      <aside className="sidebar-dark fixed inset-y-3 left-3 z-30 hidden w-[248px] flex-col justify-between overflow-hidden rounded-3xl p-4 lg:flex">
+      <aside data-print-hide className="sidebar-dark fixed inset-y-3 left-3 z-30 hidden w-[248px] flex-col justify-between overflow-hidden rounded-3xl p-4 lg:flex">
         {/* The brand and the mode chip sit OUTSIDE the scroll region. Inside
             it, a long menu on a short window scrolled them out of view, and the
             agency's own name looked like it had failed to load. */}
@@ -371,7 +371,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Mobile top bar */}
-      <header className="glass sticky top-0 z-30 flex items-center justify-between rounded-none px-4 py-3 lg:hidden">
+      <header data-print-hide className="glass sticky top-0 z-30 flex items-center justify-between rounded-none px-4 py-3 lg:hidden">
         <button onClick={() => setOpen(true)} aria-label={t('shell.openMenu')} className="grid h-9 w-9 place-items-center rounded-xl text-ink hover:bg-black/5"><Menu size={20} /></button>
         <BrandMark size={30} />
         <button onClick={() => router.push('/notifications')} aria-label={t('shell.notifications')} className="grid h-9 w-9 place-items-center rounded-xl text-ink hover:bg-black/5"><Bell size={18} /></button>
@@ -400,7 +400,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <main className="mx-auto w-full max-w-[1760px] px-4 py-6 sm:px-8 sm:py-8">
         <ImpersonationBanner />
         {children}
-        <Footer />
+        <div data-print-hide><Footer /></div>
       </main>
     </div>
     </StaffAccessProvider>

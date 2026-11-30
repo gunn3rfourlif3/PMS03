@@ -982,4 +982,9 @@ export const zhHans: Catalogue = {
   'settings.banking.saved': '银行账户已保存。发票将从现在起显示此账户。',
   'settings.banking.lastChanged': '最后由 {who} 于 {when} 修改。',
   'settings.banking.ownerOnly': '只有机构所有者可以修改银行账户。',
+
+  // ── Printing. Unreviewed, as the header says.
+  'ui.print': '打印',
+  'ui.printedOn': '打印于 {date}',
+  'invoices.printInvoice': '打印发票',
 };

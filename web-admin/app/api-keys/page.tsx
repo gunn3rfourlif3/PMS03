@@ -52,7 +52,7 @@ export default function ApiKeysPage() {
 
   return (
     <div>
-      <PageHeader title={t('apiKeys.title')} subtitle={t('apiKeys.subtitle')} />
+      <PageHeader title={t('apiKeys.title')} subtitle={t('apiKeys.subtitle')} printable={false} />
       {err && <div className="mb-4 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err}</div>}
 
       {created && (

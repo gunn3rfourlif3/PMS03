@@ -70,7 +70,7 @@ export default function NewInvoicePage() {
   return (
     <div className="max-w-3xl">
       <Link href="/invoices" className="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-ink"><ArrowLeft size={14} /> {t('invoices.back')}</Link>
-      <PageHeader title={t('invoices.newTitle')} subtitle={t('invoices.newSubtitle')} />
+      <PageHeader title={t('invoices.newTitle')} subtitle={t('invoices.newSubtitle')} printable={false} />
       {err && <div className="mb-4 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err}</div>}
 
       <GlassCard className="mb-4">

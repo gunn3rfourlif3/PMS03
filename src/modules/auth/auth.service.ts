@@ -42,7 +42,7 @@ export class AuthService {
    * refreshed on genuine user activity via POST /auth/refresh, so a session that
    * sits idle longer than this expires and is rejected server-side.
    */
-  private readonly idleMinutes = Math.max(1, Number(process.env.SESSION_IDLE_MINUTES ?? 10));
+  private readonly idleMinutes = Math.max(1, Number(process.env.SESSION_IDLE_MINUTES ?? 15));
   /**
    * "Remember this device" lifetime (days). A returning user on a trusted device
    * re-auths WITHOUT a fresh OTP — so we don't pay for a WhatsApp/SMS code every

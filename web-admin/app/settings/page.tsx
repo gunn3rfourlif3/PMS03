@@ -57,7 +57,7 @@ export default function SettingsPage() {
   };
 
   if (!ready) return null;
-  if (!b) return <div><PageHeader title={t('settings.title')} /><div className="rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err || t('settings.loadFailed')}</div></div>;
+  if (!b) return <div><PageHeader title={t('settings.title')} printable={false} /><div className="rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err || t('settings.loadFailed')}</div></div>;
 
   const setColor = (k: string, v: string) => setB({ ...b, colors: { ...b.colors, [k]: v } });
   const setFont = (k: string, v: string) => setB({ ...b, font: { ...b.font, [k]: v } });
@@ -75,7 +75,7 @@ export default function SettingsPage() {
 
   return (
     <div>
-      <PageHeader title={t('settings.title')} subtitle={t('settings.subtitle')}
+      <PageHeader title={t('settings.title')} subtitle={t('settings.subtitle')} printable={false}
         action={<Button onClick={save} loading={busy}><Save size={16} /> {t('settings.save')}</Button>} />
       {err && <div className="mb-4 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err}</div>}
       {msg && <div className="mb-4 rounded-xl px-3 py-2 text-sm text-brand" style={{ background: 'color-mix(in srgb, var(--brand) 12%, transparent)' }}>{msg}</div>}

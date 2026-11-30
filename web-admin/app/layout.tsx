@@ -1,4 +1,5 @@
 import './globals.css';
+import SortableTables from '@/components/sortable-tables';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import BrandProvider from '@/components/brand-provider';
@@ -101,6 +102,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <LocaleProvider initial={locale} locales={locales}>
             <DeploymentProvider profile={deployment} hiddenNav={hiddenNav}>
               <Shell>{children}</Shell>
+              <SortableTables />
             </DeploymentProvider>
           </LocaleProvider>
         </BrandProvider>

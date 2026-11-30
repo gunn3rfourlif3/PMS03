@@ -1,8 +1,8 @@
 'use client';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { cn } from '@/lib/cn';
-import { Loader2, X, ChevronLeft } from 'lucide-react';
+import { Loader2, X, ChevronLeft, Printer } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { DEFAULT_LOCALE, money as formatMoney } from '@shared/i18n';
 
@@ -126,10 +126,19 @@ export function SaveBar({ state, children }: { state?: string; children: React.R
 // Landing pages that shouldn't show a back button.
 const ROOT_PATHS = ['/', '/portal', '/login'];
 
-export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: React.ReactNode }) {
+/**
+ * Every page header carries a Print button: the print stylesheet (globals.css)
+ * drops the menu, buttons and dark theme and prints the page's content — its
+ * tables in whatever order they are sorted — with the date it was printed.
+ * `printable={false}` for a page where printing makes no sense.
+ */
+export function PageHeader({ title, subtitle, action, printable = true }: { title: string; subtitle?: string; action?: React.ReactNode; printable?: boolean }) {
   const path = usePathname();
   const router = useRouter();
-  const { t } = useLocale();
+  const { t, date } = useLocale();
+  // After mount only: a server-rendered timestamp would never match the client's.
+  const [printedOn, setPrintedOn] = useState('');
+  useEffect(() => { setPrintedOn(date(new Date())); }, [date]);
   const showBack = !ROOT_PATHS.includes(path);
   // Portal sub-pages go back to the portal overview; everything else uses history.
   const goBack = () => (path.startsWith('/portal') ? router.push('/portal') : router.back());
@@ -146,8 +155,17 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
         <div>
           <h1 className="font-heading text-2xl sm:text-3xl font-bold text-gradient">{title}</h1>
           {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+          {printedOn && <p className="print-only mt-1 text-xs text-muted">{t('ui.printedOn', { date: printedOn })}</p>}
         </div>
-        {action}
+        {(action || printable) && (
+          <div className="flex flex-wrap items-center gap-2" data-print-hide>
+            {printable && (
+              <button type="button" onClick={() => window.print()} title={t('ui.print')}
+                className="btn btn-ghost"><Printer size={15} /> {t('ui.print')}</button>
+            )}
+            {action}
+          </div>
+        )}
       </div>
     </div>
   );

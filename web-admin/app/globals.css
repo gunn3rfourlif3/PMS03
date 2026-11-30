@@ -409,3 +409,44 @@
 .tile-link:hover { transform: translateY(-2px); box-shadow: 0 10px 28px -14px color-mix(in srgb, var(--brand) 55%, transparent); }
 .tile-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .tile-active { box-shadow: inset 0 0 0 2px var(--brand); }
+
+/* Sortable column headers (components/sortable-tables.tsx). The arrow is drawn
+   in CSS from aria-sort, so the header's own content is never touched. */
+th[data-sortable] { cursor: pointer; user-select: none; }
+th[data-sortable]:hover { color: var(--ink); }
+th[data-sortable]:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 4px; }
+th[data-sortable]::after {
+  content: ''; display: inline-block; margin-left: .4em; vertical-align: middle;
+  width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent;
+  border-bottom: 5px solid currentColor; opacity: 0; transition: opacity .12s ease;
+}
+th[data-sortable]:hover::after { opacity: .35; }
+th[data-sortable][aria-sort="ascending"]::after { opacity: .9; }
+th[data-sortable][aria-sort="descending"]::after { opacity: .9; border-bottom: 0; border-top: 5px solid currentColor; }
+@media print { th[data-sortable]::after { display: none; } }
+
+/* Printing any page (PageHeader's Print button, or Ctrl+P): the content only,
+   black on white whatever the theme, nothing interactive. The invoice view
+   prints its own document instead (app/invoices/[id]). */
+.print-only { display: none; }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  :root, :root[data-theme="dark"] {
+    --ink: #111; --figure: #111; --ink-soft: #333; --muted: #555; --line: #cfcfcf;
+    --bg: #fff; --card: #fff; --tint: #f1f1f1; --danger: #a01818; --dangerbg: #fff; --success: #0a6b46;
+    --elev: none;
+  }
+  html, body, :root[data-theme="dark"] body { background: #fff !important; color: #111 !important; }
+  [data-print-hide], button, .btn, .seg, [role="switch"], [role="dialog"] { display: none !important; }
+  [data-shell] { padding-left: 0 !important; }
+  main { max-width: none !important; padding: 0 !important; margin: 0 !important; }
+  .glass, .glass-strong { background: #fff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; border: 1px solid var(--line) !important; }
+  .text-gradient { background: none !important; -webkit-text-fill-color: #111 !important; color: #111 !important; }
+  .overflow-x-auto, .overflow-y-auto, .overflow-hidden { overflow: visible !important; max-height: none !important; }
+  .animate-fade-up { animation: none !important; opacity: 1 !important; transform: none !important; }
+  a { color: inherit !important; text-decoration: none !important; }
+  table { font-size: 9.5pt; width: 100% !important; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  .print-only { display: block !important; }
+}

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Plus, Search, Send, FileText } from 'lucide-react';
+import { Plus, Search, Send, FileText, Printer } from 'lucide-react';
 import { api, auth } from '@/lib/api';
 import { GlassCard, PageHeader, Button, Badge, EmptyState, Segmented } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
@@ -124,6 +124,7 @@ export default function InvoicesPage() {
                   <td className="px-5 py-3">
                     <div className="flex justify-end gap-1">
                       <Link href={`/invoices/${r.id}`}><Button variant="ghost" aria-label={t('invoices.view')}><FileText size={14} /></Button></Link>
+                      <a href={`/invoices/${r.id}?print=1`} target="_blank" rel="noopener"><Button variant="ghost" aria-label={t('invoices.printInvoice')} title={t('invoices.printInvoice')}><Printer size={14} /></Button></a>
                       <Button variant="ghost" loading={busy === r.id} disabled={!r.hasTenant || r.status === 'void'}
                         title={!r.hasTenant ? t('invoices.noTenant') : t('invoices.resend')} aria-label={t('invoices.resend')}
                         onClick={() => resend(r)}><Send size={14} /></Button>

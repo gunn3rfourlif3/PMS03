@@ -1931,4 +1931,9 @@ export const en = {
   'settings.banking.saved': 'Bank account saved. Invoices show it from now on.',
   'settings.banking.lastChanged': 'Last changed by {who} on {when}.',
   'settings.banking.ownerOnly': 'Only the agency owner can change the bank account.',
+
+  // ── Printing ──
+  'ui.print': 'Print',
+  'ui.printedOn': 'Printed {date}',
+  'invoices.printInvoice': 'Print invoice',
 } as const;
