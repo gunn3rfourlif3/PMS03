@@ -4,7 +4,9 @@
   you then copy to a USB stick.
 
 .DESCRIPTION
-  Run on YOUR machine, from the repo. Produces <OutRoot>\<slug>-<tag>\ with:
+  Run on YOUR machine, from the repo. The images are built from the last
+  COMMIT (a clean export), never from uncommitted or untracked files; the data
+  is seeded with the repo's own scripts. Produces <OutRoot>\<slug>-<tag>\ with:
     images.tar         the API and back-office images (compiled, no source,
                        no source maps) plus Postgres, Redis, Mailpit and Caddy
     data.dump          a database with ONLY this agency's world in it, seeded
@@ -41,6 +43,7 @@ function Ok($t) { Write-Host "   OK  $t" -ForegroundColor Green }
 function Fail($t) {
   Write-Host "`n   FAILED: $t`n" -ForegroundColor Red
   docker rm -f $Pg *> $null
+  if ($script:Src -and (Test-Path $script:Src)) { Remove-Item -Recurse -Force $script:Src -ErrorAction SilentlyContinue }
   Remove-Item Env:DATABASE_URL, Env:PII_ENCRYPTION_KEY -ErrorAction SilentlyContinue
   exit 1
 }
@@ -63,17 +66,31 @@ $dirty = [bool](git status --porcelain --untracked-files=no)
 $Tag = "$Slug-$(Get-Date -Format yyyyMMdd-HHmm)-$commit"
 $Out = Join-Path $OutRoot $Tag
 Ok "$agency  |  commit $commit$(if ($dirty) { ' + uncommitted changes' })  |  tag $Tag"
-if ($dirty) { Write-Host '   !!  The working tree has uncommitted changes: they WILL be in this kit. kit.json records it.' -ForegroundColor Yellow }
+if ($dirty) { Write-Host "   !!  Uncommitted changes are NOT in the images: they are built from commit $commit only." -ForegroundColor Yellow }
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 
+# The images are built from a clean export of the COMMIT, not the working
+# folder: no uncommitted or untracked files, no local .env / .env.local, no
+# half-finished work from anyone else. Commit what should ship, then build.
+Step "Export commit $commit"
+$script:Src = Join-Path $env:TEMP "locare-kit-src-$Tag"
+New-Item -ItemType Directory -Force -Path $script:Src | Out-Null
+$tarFile = Join-Path $env:TEMP "locare-kit-src-$Tag.tar"
+git archive --format=tar -o $tarFile HEAD; Check 'git archive'
+tar -xf $tarFile -C $script:Src; Check 'extract'
+Remove-Item $tarFile -Force
+Ok $script:Src
+
 Step 'Build the API image (compiled only)'
-docker build -t "locare-api:$Tag" -f Dockerfile .; Check 'API image build'
+docker build -t "locare-api:$Tag" -f (Join-Path $script:Src 'Dockerfile') $script:Src; Check 'API image build'
 Ok "locare-api:$Tag"
 
 Step 'Build the back-office image for this agency'
-docker build -t "locare-web:$Tag" -f web-admin/Dockerfile --build-arg NEXT_PUBLIC_API_BASE=/api --build-arg "NEXT_PUBLIC_VENDOR_SLUG=$Slug" .
+docker build -t "locare-web:$Tag" -f (Join-Path $script:Src 'web-admin\Dockerfile') --build-arg NEXT_PUBLIC_API_BASE=/api --build-arg "NEXT_PUBLIC_VENDOR_SLUG=$Slug" $script:Src
 Check 'web image build'
 Ok "locare-web:$Tag"
+
+Remove-Item -Recurse -Force $script:Src -ErrorAction SilentlyContinue
 
 Step "Seed $agency into a throwaway database"
 $tmpPw = New-Secret 18
