@@ -63,6 +63,12 @@ const LABEL: Record<string, string> = {
  * should say "Water" and an amount, not list four meter captures. The reading
  * ids travel with the line so the charge can be traced back.
  *
+ * The line is labelled with the month(s) the READINGS were taken, not the
+ * invoice's period: a reading taken in October and billed on November's
+ * invoice says "Electricity 2026-10". Several months on one line (a catch-up)
+ * reads "Electricity 2026-09 to 2026-10". `period` is only the fallback for a
+ * reading with no usable date.
+ *
  * An estimated reading IS recovered, but the description says so — the
  * alternative is not billing until someone walks the building, which is how
  * three months of charges arrive at once.
@@ -72,7 +78,7 @@ export function buildRecoveryLines(
   period: string,
 ): RecoveryResult {
   const skipped: RecoverySkip[] = [];
-  const byKind = new Map<string, { amount: number; ids: string[]; estimated: boolean }>();
+  const byKind = new Map<string, { amount: number; ids: string[]; estimated: boolean; months: string[] }>();
 
   for (const r of readings ?? []) {
     if (!r) continue;
@@ -86,7 +92,9 @@ export function buildRecoveryLines(
     const cost = Number(r.cost);
     if (!(cost > 0)) { skipped.push({ readingId: r.id, reason: 'zero_cost' }); continue; }
 
-    const cur = byKind.get(r.kind) ?? { amount: 0, ids: [], estimated: false };
+    const cur = byKind.get(r.kind) ?? { amount: 0, ids: [], estimated: false, months: [] };
+    const month = /^\d{4}-\d{2}/.exec(String(r.readingDate ?? ''))?.[0];
+    if (month) cur.months.push(month);
     cur.amount += cost;
     cur.ids.push(r.id);
     cur.estimated = cur.estimated || !!r.estimated;
@@ -97,10 +105,19 @@ export function buildRecoveryLines(
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([kind, v]) => ({
       kind: 'utility' as const,
-      description: `${LABEL[kind] ?? kind} ${period}${v.estimated ? ' (estimated reading)' : ''}`,
+      description: `${LABEL[kind] ?? kind} ${monthSpan(v.months, period)}${v.estimated ? ' (estimated reading)' : ''}`,
       amount: round2(v.amount),
       readingIds: v.ids,
     }));
 
   return { lines, skipped, total: round2(lines.reduce((s, l) => s + l.amount, 0)) };
+}
+
+/** "2026-10", or "2026-09 to 2026-10" when readings span months. */
+function monthSpan(months: string[], fallback: string): string {
+  if (months.length === 0) return fallback;
+  const sorted = [...months].sort();
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  return first === last ? first : `${first} to ${last}`;
 }

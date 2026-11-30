@@ -121,8 +121,33 @@ export interface EmailItem {
   action?: { label?: string; text: string };
 }
 
+/**
+ * A rent (or tax) invoice, laid out as one: the amount due as the hero figure,
+ * the reference details in a row, then the lines and the totals.
+ *
+ * Every value arrives pre-formatted. This file is presentation only; money and
+ * date formatting belong to the caller, which knows the locale and currency.
+ */
+export interface EmailInvoice {
+  amountDue: string;
+  /** e.g. "Due 7 November 2026". Shown as a pill beside the amount. */
+  dueLabel: string;
+  /** Two to four short facts: reference, period, unit, issue date. */
+  meta: { label: string; value: string }[];
+  lines: { description: string; amount: string }[];
+  /** Present only when VAT was charged: then Subtotal and VAT rows show. */
+  subtotal?: string;
+  vat?: { label: string; amount: string };
+  total: string;
+  /** e.g. "VAT no. 4123456789". Printed under the totals. */
+  taxNote?: string;
+}
+
 export interface EmailOptions {
   heading: string;
+  invoice?: EmailInvoice;
+  /** The sender's contact details, printed in the footer. */
+  contact?: { email?: string; phone?: string; address?: string };
   /** Hidden preview line shown in the inbox list. Worth setting on every email. */
   preheader?: string;
   paragraphs?: string[];
@@ -175,14 +200,12 @@ export function renderEmail(o: EmailOptions): string {
   const brandEdge = tint(brand, 0.72);
   const wordmark = o.agencyName || 'Locare';
   const darkHeader = o.headerStyle ? o.headerStyle === 'ink' : !o.logoUrl;
-  const headerBg = darkHeader ? HEADER_DARK : '#ffffff';
   // background-color first, background-image second: Outlook ignores gradients
   // and keeps the solid, everything else gets the depth.
   const headerStyleCss = darkHeader
     ? `background-color:${HEADER_DARK};background-image:linear-gradient(135deg, ${shade(brand, 0.55)} 0%, ${HEADER_DARK} 55%, ${shade(brand, 0.3)} 100%)`
     : `background-color:#ffffff`;
   const headerInk = darkHeader ? '#ffffff' : INK;
-  const headerMuted = darkHeader ? 'rgba(255,255,255,.55)' : MUTED;
 
   // No uploaded logo → a neutral transparent-PNG mark next to the name, rather
   // than a bare wordmark. The name stays live text on purpose: Gmail and
@@ -304,6 +327,64 @@ export function renderEmail(o: EmailOptions): string {
       </td></tr></table>`)
     .join('');
 
+  const contactLine = [o.contact?.address, o.contact?.email, o.contact?.phone]
+    .filter((x): x is string => !!x && !!x.trim())
+    .map((x) => esc(x))
+    .join(' &middot; ');
+
+  // The invoice. Labels are small caps in MUTED, values in INK: the same
+  // hierarchy as the back office, where the figure is the loudest thing on the
+  // card and everything around it steps back.
+  const invoiceBlock = (() => {
+    const inv = o.invoice;
+    if (!inv) return '';
+    const label = (t: string, align = 'left') =>
+      `<div style="font-family:${FONT};font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:${MUTED};font-weight:700;text-align:${align}">${esc(t)}</div>`;
+
+    const hero = `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:6px 0 22px;border-collapse:separate">
+      <tr><td style="background:${brandTint};border:1px solid ${brandEdge};border-radius:14px;padding:22px 24px">
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr>
+          <td valign="bottom">
+            ${label('Amount due')}
+            <div style="margin-top:6px;font-family:${FONT};font-size:34px;line-height:1.1;font-weight:800;color:${INK};letter-spacing:-.025em;white-space:nowrap">${esc(inv.amountDue)}</div>
+          </td>
+          <td valign="bottom" align="right" style="padding-left:12px">
+            <span style="display:inline-block;background:#ffffff;border:1px solid ${brandEdge};border-radius:999px;padding:7px 14px;font-family:${FONT};font-size:13px;font-weight:700;color:${brandDark};white-space:nowrap">${esc(inv.dueLabel)}</span>
+          </td>
+        </tr></table>
+      </td></tr></table>`;
+
+    const metaCells = inv.meta
+      .map((m, i) => `<td valign="top" style="padding:0 ${i === inv.meta.length - 1 ? 0 : 12}px 0 0">
+          ${label(m.label)}
+          <div style="margin-top:5px;font-family:${FONT};font-size:14px;line-height:1.4;font-weight:600;color:${INK};white-space:nowrap">${esc(m.value)}</div>
+        </td>`)
+      .join('');
+    const meta = `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 24px;border-collapse:collapse"><tr>${metaCells}</tr></table>`;
+
+    const row = (d: string, a: string, style: string) =>
+      `<tr><td style="padding:12px 0;font-family:${FONT};${style}">${esc(d)}</td><td align="right" style="padding:12px 0;font-family:${FONT};white-space:nowrap;${style}">${esc(a)}</td></tr>`;
+    const lineRows = inv.lines
+      .map((l) => row(l.description, l.amount, `font-size:15px;color:${INK};border-bottom:1px solid ${LINE}`))
+      .join('');
+    const sub = inv.subtotal ? row('Subtotal', inv.subtotal, `font-size:14px;color:${BODY};padding-bottom:4px`) : '';
+    const vat = inv.vat ? row(inv.vat.label, inv.vat.amount, `font-size:14px;color:${BODY};padding-top:4px`) : '';
+    const total = `<tr>
+        <td style="padding:14px 0 0;border-top:2px solid ${INK};font-family:${FONT};font-size:15px;font-weight:700;color:${INK}">Total due</td>
+        <td align="right" style="padding:14px 0 0;border-top:2px solid ${INK};font-family:${FONT};font-size:19px;font-weight:800;color:${INK};white-space:nowrap;letter-spacing:-.01em">${esc(inv.total)}</td>
+      </tr>`;
+    const lines = `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 6px;border-collapse:collapse">
+        <tr><td style="padding:0 0 8px;border-bottom:1px solid ${LINE}">${label('Description')}</td><td style="padding:0 0 8px;border-bottom:1px solid ${LINE}">${label('Amount', 'right')}</td></tr>
+        ${lineRows}${sub}${vat}${total}
+      </table>`;
+
+    const taxNote = inv.taxNote
+      ? `<div style="margin:12px 0 0;font-family:${FONT};font-size:12.5px;color:${MUTED}">${esc(inv.taxNote)}</div>`
+      : '';
+
+    return `${hero}${meta}${lines}${taxNote}<div style="height:22px;line-height:22px;font-size:0">&nbsp;</div>`;
+  })();
+
   const preheader = o.preheader
     ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;height:0;width:0">${esc(o.preheader)}</div>`
     : '';
@@ -331,6 +412,7 @@ ${preheader}
     <tr><td style="padding:34px 32px 30px">
       <h1 style="margin:0 0 16px;font-family:${FONT};font-size:27px;line-height:1.2;font-weight:700;color:${INK};letter-spacing:-.025em">${esc(o.heading)}</h1>
       ${paras}
+      ${invoiceBlock}
       ${sections}
       ${items}
       ${media}
@@ -343,6 +425,7 @@ ${preheader}
       <div style="font-family:${FONT};font-size:12.5px;line-height:1.6;color:${MUTED}">
         ${o.agencyName ? `${esc(o.agencyName)} &middot; powered by Locare` : 'Locare &middot; property management, beautifully run'}
       </div>
+      ${contactLine ? `<div style="font-family:${FONT};font-size:12px;line-height:1.6;color:${MUTED};margin-top:2px">${contactLine}</div>` : ''}
     </td></tr>
 
   </table>

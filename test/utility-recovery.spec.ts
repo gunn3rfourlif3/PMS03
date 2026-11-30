@@ -30,6 +30,18 @@ describe('recovery at actual cost', () => {
     expect(out.lines.map((l) => l.description)).toEqual(['Electricity 2026-09', 'Water 2026-09']);
   });
 
+  it('labels the line with the reading month, not the invoice period', () => {
+    const out = buildRecoveryLines([r({ readingDate: '2026-10-01' })], '2026-11');
+    expect(out.lines[0].description).toBe('Electricity 2026-10');
+  });
+
+  it('spans months when readings were taken in more than one', () => {
+    const out = buildRecoveryLines([
+      r({ id: 'a', readingDate: '2026-10-30' }), r({ id: 'b', readingDate: '2026-09-02' }),
+    ], '2026-11');
+    expect(out.lines[0].description).toBe('Electricity 2026-09 to 2026-10');
+  });
+
   // A bulk meter's cost is the landlord's. Recovering it from one tenant would
   // charge them for the whole building.
   it('refuses a bulk meter outright', () => {
