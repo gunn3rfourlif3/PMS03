@@ -245,9 +245,9 @@ Every invoice your tenants receive: the monthly rent invoices from the bill run,
 
 **How do I charge a tenant for something once?** Select **New invoice**, find the lease by unit, property or tenant, add a line for each charge (item, description, quantity, rate and VAT), choose the due date and select **Issue invoice**. Ended leases are listed too, for damage found at move-out.
 
-**Can I bill electricity or water usage on an invoice?** Yes. Once the lease is chosen, **Utility readings** lists the unit's meters with their last figure. Enter the reading date, the new reading and the tariff (or, for a service without a meter, the period's cost), and select **Add as line**. Quantity and rate come from the meter. The reading is saved when the invoice is issued, and the monthly bill run will not bill it again. A meter needs a first reading under Utilities before usage can be billed.
+**Can I bill electricity or water usage on an invoice?** Yes. Once the lease is chosen, **Utility readings** lists the unit's meters with their last figure. Enter the reading date, the new reading and the tariff (or, for a service without a meter, the period's cost), and select **Add as line**. Quantity and rate come from the meter. The reading is saved when the invoice is issued, and the monthly bill run will not bill it again. If the meter has no earlier figure on record, enter the previous one and its date too. If the unit has no meter yet, add it in the same card.
 
-**What is Items & rates?** Your list of things you charge for again and again, each with a default rate and VAT. Pick one on an invoice or quote line and the description, rate and VAT fill in; you can still change them. Items are deactivated, not deleted, because old invoices name them.
+**What is in the Item list?** Your own items from **Items & rates**, then the common descriptions (Rental, Water, Cleaning and so on). **Items & rates** is your list of things you charge for again and again, each with a default rate and VAT. Pick one on an invoice or quote line and the description, rate and VAT fill in; you can still change them. Items are deactivated, not deleted, because old invoices name them.
 
 **Can I change an invoice after issuing it?** No. An issued invoice is final, so check the lines and total before you confirm.
 

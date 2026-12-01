@@ -20,7 +20,7 @@ export interface InvoiceLineItem {
   /** From the agency's item list, when the line was picked from it. */
   itemCode?: string;
   /** A meter reading captured on the document (invoice-calc.ts LineReading). */
-  reading?: { meterId: string; readingDate: string; reading?: number | null; tariffRate?: number | null; cost?: number | null; estimated?: boolean };
+  reading?: { meterId: string; readingDate: string; reading?: number | null; tariffRate?: number | null; cost?: number | null; estimated?: boolean; previous?: { readingDate: string; reading: number } | null };
   /**
    * On a tax line only: the agency's VAT number at the moment of issue. Stored
    * on the invoice, not looked up when it is shown — a tax invoice states the

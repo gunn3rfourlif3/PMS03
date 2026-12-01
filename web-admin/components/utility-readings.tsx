@@ -24,7 +24,7 @@ interface Meter {
   id: string; kind: string; label: string | null; serial: string | null; metered: boolean; uom: string; multiplier: number;
   lastDate: string | null; lastReading: number | null; lastTariff: number | null; lastCost: number | null; lastUnbilled: boolean;
 }
-interface Draft { date: string; reading: string; tariff: string; cost: string; estimated: boolean }
+interface Draft { date: string; reading: string; tariff: string; cost: string; estimated: boolean; prevDate: string; prevReading: string }
 
 export default function UtilityReadings({ leaseId, lines, onAdd, vatRegistered }: {
   leaseId: string; lines: EditLine[]; onAdd: (line: EditLine) => void; vatRegistered: boolean;
@@ -34,23 +34,47 @@ export default function UtilityReadings({ leaseId, lines, onAdd, vatRegistered }
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [err, setErr] = useState('');
 
+  const [newKind, setNewKind] = useState('electricity');
+  const [newLabel, setNewLabel] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [reload, setReload] = useState(0);
+  const addMeter = async () => {
+    setAdding(true); setErr('');
+    try { await api.addLeaseMeter(leaseId, { kind: newKind, label: newLabel }); setNewLabel(''); setReload((n) => n + 1); }
+    catch (e: any) { setErr(e.message); } finally { setAdding(false); }
+  };
+
   useEffect(() => {
-    setMeters(null); setErr('');
+    setErr('');
     api.invoiceLeaseMeters(leaseId).then((ms: Meter[]) => {
       setMeters(ms);
-      setDrafts(Object.fromEntries(ms.map((m) => [m.id, { date: saToday(), reading: '', tariff: m.lastTariff ? String(m.lastTariff) : '', cost: '', estimated: false }])));
+      setDrafts(Object.fromEntries(ms.map((m) => [m.id, { date: saToday(), reading: '', tariff: m.lastTariff ? String(m.lastTariff) : '', cost: '', estimated: false, prevDate: '', prevReading: '' }])));
     }).catch((e) => setErr(e.message));
-  }, [leaseId]);
+  }, [leaseId, reload]);
 
-  if (err) return <div className="text-sm text-danger">{err}</div>;
-  if (!meters) return <div className="text-sm text-muted">{t('readings.loading')}</div>;
-  if (meters.length === 0) return <div className="text-sm text-muted">{t('readings.noMeters')}</div>;
+  if (!meters) return err ? <div className="text-sm text-danger">{err}</div> : <div className="text-sm text-muted">{t('readings.loading')}</div>;
+
+  // A unit with no meter, or missing one: add it here rather than sending
+  // staff to Utilities in the middle of an invoice.
+  const addForm = (
+    <div className="flex flex-wrap items-end gap-2 rounded-xl border border-dashed border-line p-3 text-sm">
+      <label className="flex flex-col gap-1 text-xs text-muted">{t('readings.newMeter')}
+        <select className="input" value={newKind} onChange={(e) => setNewKind(e.target.value)}>
+          {['electricity', 'water', 'gas', 'sewerage', 'refuse'].map((k) => <option key={k} value={k}>{t(`readings.kind.${k}` as MessageKey)}</option>)}
+        </select></label>
+      <label className="flex flex-col gap-1 text-xs text-muted">{t('readings.meterLabel')}
+        <input className="input w-44" value={newLabel} maxLength={60} placeholder={t('readings.meterLabelHint')} onChange={(e) => setNewLabel(e.target.value)} /></label>
+      <Button variant="ghost" loading={adding} onClick={addMeter}><Plus size={14} /> {t('readings.addMeter')}</Button>
+    </div>
+  );
 
   const used = new Set(lines.map((l) => l.reading?.meterId).filter(Boolean));
   const set = (id: string, patch: Partial<Draft>) => setDrafts({ ...drafts, [id]: { ...drafts[id], ...patch } });
 
   return (
     <div className="space-y-3">
+      {err && <div className="text-sm text-danger">{err}</div>}
+      {meters.length === 0 && <div className="text-sm text-muted">{t('readings.noMeters')}</div>}
       {meters.map((m) => {
         const d = drafts[m.id];
         if (!d) return null;
@@ -58,14 +82,17 @@ export default function UtilityReadings({ leaseId, lines, onAdd, vatRegistered }
         const reading = num(d.reading);
         const tariff = num(d.tariff);
         const cost = num(d.cost);
-        const consumption = m.metered && m.lastReading !== null && Number.isFinite(reading) && reading >= m.lastReading
-          ? Math.round((reading - m.lastReading) * (m.multiplier || 1) * 1000) / 1000 : null;
+        // No reading on record yet: staff type the previous reading as well.
+        const firstReading = m.metered && m.lastReading === null;
+        const prevReading = firstReading ? num(d.prevReading) : m.lastReading;
+        const prevOk = !firstReading || (Number.isFinite(prevReading as number) && /^\d{4}-\d{2}-\d{2}$/.test(d.prevDate) && d.prevDate < d.date);
+        const consumption = m.metered && prevOk && prevReading !== null && Number.isFinite(prevReading) && Number.isFinite(reading) && reading >= (prevReading as number)
+          ? Math.round((reading - (prevReading as number)) * (m.multiplier || 1) * 1000) / 1000 : null;
         const amount = m.metered
           ? (consumption !== null && Number.isFinite(tariff) && tariff > 0 ? round2(consumption * tariff) : null)
           : (Number.isFinite(cost) && cost > 0 ? round2(cost) : null);
-        const firstReading = m.metered && m.lastReading === null;
         const behind = !!m.lastDate && d.date <= m.lastDate;
-        const ready = !added && !firstReading && !behind && amount !== null && amount > 0;
+        const ready = !added && !behind && amount !== null && amount > 0;
         const name = t(`readings.kind.${m.kind}` as MessageKey);
 
         const add = () => {
@@ -80,8 +107,9 @@ export default function UtilityReadings({ leaseId, lines, onAdd, vatRegistered }
             reading: {
               meterId: m.id, readingDate: d.date, estimated: d.estimated,
               ...(m.metered ? { reading, tariffRate: tariff } : { cost }),
+              ...(firstReading ? { previous: { readingDate: d.prevDate, reading: prevReading as number } } : {}),
             },
-            readingNote: m.metered ? `${date(d.date)} · ${number(m.lastReading ?? 0)} → ${number(reading)} ${m.uom}` : date(d.date),
+            readingNote: m.metered ? `${date(d.date)} · ${number(prevReading ?? 0)} → ${number(reading)} ${m.uom}` : date(d.date),
           });
         };
 
@@ -95,10 +123,17 @@ export default function UtilityReadings({ leaseId, lines, onAdd, vatRegistered }
                   : t('readings.none')}
               </div>
             </div>
-            {firstReading ? (
-              <p className="text-xs text-muted">{t('readings.firstReading')}</p>
-            ) : (
+            {firstReading && <p className="mb-2 text-xs text-muted">{t('readings.firstReading')}</p>}
+            {(
               <div className="flex flex-wrap items-end gap-2 text-sm">
+                {firstReading && (
+                  <>
+                    <label className="flex flex-col gap-1 text-xs text-muted">{t('readings.prevDate')}
+                      <input type="date" className="input" value={d.prevDate} max={d.date} onChange={(e) => set(m.id, { prevDate: e.target.value })} /></label>
+                    <label className="flex flex-col gap-1 text-xs text-muted">{t('readings.prevReading', { uom: m.uom })}
+                      <input className="input w-32 text-right tabular-nums" inputMode="decimal" value={d.prevReading} onChange={(e) => set(m.id, { prevReading: e.target.value })} /></label>
+                  </>
+                )}
                 <label className="flex flex-col gap-1 text-xs text-muted">{t('readings.date')}
                   <input type="date" className="input" value={d.date} min={m.lastDate ?? undefined} max={saToday()} onChange={(e) => set(m.id, { date: e.target.value })} /></label>
                 {m.metered ? (
@@ -121,11 +156,12 @@ export default function UtilityReadings({ leaseId, lines, onAdd, vatRegistered }
               </div>
             )}
             {behind && <p className="mt-1 text-xs text-danger">{t('readings.behind')}</p>}
-            {m.metered && Number.isFinite(reading) && m.lastReading !== null && reading < m.lastReading && <p className="mt-1 text-xs text-danger">{t('readings.lower')}</p>}
+            {m.metered && Number.isFinite(reading) && prevReading !== null && Number.isFinite(prevReading) && reading < (prevReading as number) && <p className="mt-1 text-xs text-danger">{t('readings.lower')}</p>}
             {m.lastUnbilled && <p className="mt-1 text-xs text-muted">{t('readings.unbilled')}</p>}
           </div>
         );
       })}
+      {addForm}
     </div>
   );
 }

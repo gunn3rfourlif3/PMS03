@@ -162,7 +162,15 @@ export class InvoiceService {
     const userId = this.tenant.get()?.userId ?? undefined;
     for (const l of lines) {
       if (!l.reading) continue;
-      const r = await this.utilities.captureReading({ ...l.reading }, userId);
+      const { previous, ...current } = l.reading;
+      if (previous) {
+        // The opening reading first, so the current one measures from it.
+        const base = await this.utilities.captureReading({ meterId: current.meterId, readingDate: previous.readingDate, reading: previous.reading }, userId);
+        await this.tenant.getManager().query(
+          `UPDATE utility_readings SET invoice_id = $1, updated_at = now() WHERE id = $2`, [saved.id, base.id],
+        );
+      }
+      const r = await this.utilities.captureReading({ ...current }, userId);
       await this.tenant.getManager().query(
         `UPDATE utility_readings SET invoice_id = $1, updated_at = now() WHERE id = $2`, [saved.id, r.id],
       );
@@ -181,17 +189,28 @@ export class InvoiceService {
     const [lease] = await this.tenant.getManager().query(`SELECT unit_id AS "unitId" FROM leases WHERE id = $1`, [leaseId]);
     const seen = new Set<string>();
     const out: ChargeLineInput[] = [];
-    for (const [i, l] of lines.entries()) {
+    for (let [i, l] of lines.entries()) {
       if (!l.reading) { out.push(l); continue; }
       const n = i + 1;
-      if (seen.has(l.reading.meterId)) throw new BadRequestException(`Line ${n}: that meter is already read on this document.`);
-      seen.add(l.reading.meterId);
-      const p = await this.utilities.previewReading(l.reading);
+      const rd = l.reading;
+      if (seen.has(rd.meterId)) throw new BadRequestException(`Line ${n}: that meter is already read on this document.`);
+      seen.add(rd.meterId);
+      const p = await this.utilities.previewReading(rd);
       if (p.meter.unitId !== lease?.unitId) throw new BadRequestException(`Line ${n}: that meter is not on this lease's unit.`);
+      // An opening reading typed on the document counts only while the meter
+      // has none on record; once it has, the record is the baseline.
+      const given = !p.previous && p.meter.metered ? rd.previous ?? null : null;
+      if (!given && rd.previous) l = { ...l, reading: { ...rd, previous: null } };
+      if (given) {
+        const cur = Number(rd.reading);
+        if (!(cur >= given.reading)) throw new BadRequestException(`Line ${n}: the reading is lower than the previous reading.`);
+        p.consumption = Math.round((cur - given.reading) * Number(p.meter.multiplier ?? 1) * 1000) / 1000;
+        if (p.consumption > 0 && Number(rd.tariffRate) > 0) p.cost = Math.round(p.consumption * Number(rd.tariffRate) * 100) / 100;
+      }
       if (p.meter.metered) {
-        if (p.consumption === null) throw new BadRequestException(`Line ${n}: this is the meter's first reading, so there is no usage to bill yet. Capture it under Utilities as the starting reading.`);
+        if (p.consumption === null) throw new BadRequestException(`Line ${n}: this meter has no earlier reading. Enter the previous reading too, so the usage can be worked out.`);
         if (!(p.consumption > 0)) throw new BadRequestException(`Line ${n}: no usage since the last reading.`);
-        const tariff = Number(l.reading.tariffRate);
+        const tariff = Number(rd.tariffRate);
         if (Number.isFinite(tariff) && tariff > 0) {
           out.push({ ...l, quantity: Math.round(p.consumption * 1000) / 1000, rate: Math.round(tariff * 10000) / 10000 });
         } else if (p.cost && p.cost > 0) {

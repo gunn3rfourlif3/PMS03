@@ -10,7 +10,7 @@ import type { MessageKey } from '@shared/i18n';
  * description, rate and VAT, all still editable. The API prices the document
  * (invoice-calc.ts); the totals here are a preview at 15%.
  */
-export interface LineReading { meterId: string; readingDate: string; reading?: number | null; tariffRate?: number | null; cost?: number | null; estimated?: boolean }
+export interface LineReading { meterId: string; readingDate: string; reading?: number | null; tariffRate?: number | null; cost?: number | null; estimated?: boolean; previous?: { readingDate: string; reading: number } | null }
 /** `reading` set = a meter reading taken on this document: the API prices it from the meter. */
 export interface EditLine { itemCode: string; description: string; quantity: string; rate: string; vatType: VatType; reading?: LineReading; readingNote?: string }
 export type VatType = 'standard' | 'zero' | 'exempt' | 'none';
@@ -80,6 +80,8 @@ export default function LineEditor({ lines, onChange, items, vatRegistered, max 
   const { t, money } = useLocale();
   const set = (i: number, patch: Partial<EditLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const pick = (i: number, id: string) => {
+    // A common description (no rate of its own): fills the description only.
+    if (id.startsWith('preset:')) { set(i, { itemCode: '', description: id.slice(7) }); return; }
     const it = items.find((x) => x.id === id);
     if (!it) { set(i, { itemCode: '' }); return; }
     set(i, {
@@ -106,9 +108,19 @@ export default function LineEditor({ lines, onChange, items, vatRegistered, max 
             {lines.map((l, i) => (
               <tr key={i} className="align-top">
                 <td className="py-1 pr-2">
-                  <select className="input" value={items.find((x) => (x.code || x.name) === l.itemCode)?.id ?? ''} onChange={(e) => pick(i, e.target.value)} aria-label={t('lines.item')}>
+                  <select className="input" aria-label={t('lines.item')}
+                    value={items.find((x) => (x.code || x.name) === l.itemCode)?.id
+                      ?? (!l.itemCode && (DESCRIPTION_PRESETS as readonly string[]).includes(l.description) ? `preset:${l.description}` : '')}
+                    onChange={(e) => pick(i, e.target.value)}>
                     <option value="">{t('lines.noItem')}</option>
-                    {items.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.code ? `${x.code} · ${x.name}` : x.name}</option>)}
+                    {items.some((x) => x.active) && (
+                      <optgroup label={t('lines.yourItems')}>
+                        {items.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.code ? `${x.code} · ${x.name}` : x.name}</option>)}
+                      </optgroup>
+                    )}
+                    <optgroup label={t('lines.common')}>
+                      {DESCRIPTION_PRESETS.map((d) => <option key={d} value={`preset:${d}`}>{d}</option>)}
+                    </optgroup>
                   </select>
                 </td>
                 <td className="py-1 pr-2">

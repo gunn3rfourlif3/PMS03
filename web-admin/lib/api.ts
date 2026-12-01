@@ -573,6 +573,8 @@ export const api = {
     return req(`/invoices?${p.toString()}`);
   },
   invoiceLeaseMeters: (leaseId: string) => req(`/invoices/lease-meters/${leaseId}`),
+  addLeaseMeter: (leaseId: string, b: { kind: string; label?: string; serial?: string }) =>
+    req(`/invoices/lease-meters/${leaseId}`, { method: 'POST', body: JSON.stringify(b) }),
   invoiceLeaseOptions: (q: string) => req(`/invoices/lease-options?q=${encodeURIComponent(q)}`),
   createInvoice: (b: { leaseId: string; dueDate: string; lines: Array<{ itemCode?: string; description: string; quantity: number; rate: number; vatType: string }> }) =>
     req('/invoices', { method: 'POST', body: JSON.stringify(b) }),

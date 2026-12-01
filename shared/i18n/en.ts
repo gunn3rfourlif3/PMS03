@@ -2069,10 +2069,10 @@ export const en = {
   'readings.blurbInvoice': 'Take a reading for a meter on this unit and add it as a line. It is captured when the invoice is issued, and the monthly bill run will not bill it again.',
   'readings.blurbQuote': 'Take a reading for a meter on this unit and add it as a line. It is captured only if the quote is converted to an invoice.',
   'readings.loading': 'Loading meters…',
-  'readings.noMeters': 'No meters on this unit. Add them under Utilities.',
+  'readings.noMeters': 'No meters on this unit yet. Add one below.',
   'readings.last': 'Last: {value} on {date}',
   'readings.none': 'No readings yet',
-  'readings.firstReading': 'This meter has no reading yet. Capture its first reading under Utilities; usage can be billed from the next one.',
+  'readings.firstReading': 'No reading on record for this meter yet: enter the previous reading and its date as well, and both are saved with the invoice.',
   'readings.date': 'Reading date',
   'readings.reading': 'Reading ({uom})',
   'readings.tariff': 'Tariff (R per {uom})',
@@ -2089,4 +2089,14 @@ export const en = {
   'readings.kind.gas': 'Gas',
   'readings.kind.sewerage': 'Sewage',
   'readings.kind.refuse': 'Refuse',
+
+  // ── Readings on invoices and quotes ──
+  'lines.yourItems': 'Your items',
+  'lines.common': 'Common descriptions',
+  'readings.newMeter': 'Add a meter',
+  'readings.meterLabel': 'Label (optional)',
+  'readings.meterLabelHint': 'e.g. Prepaid, Geyser',
+  'readings.addMeter': 'Add meter',
+  'readings.prevDate': 'Previous reading date',
+  'readings.prevReading': 'Previous reading ({uom})',
 } as const;

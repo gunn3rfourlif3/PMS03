@@ -67,6 +67,14 @@ describe('once-off invoice and quote lines', () => {
     expect(lineItems[0]).toMatchObject({ amount: 1659.5, reading: { meterId: '11111111-1111-4111-8111-111111111111' } });
   });
 
+  it('takes an opening reading for a meter with none on record, dated before the current one', () => {
+    const base = { meterId: '11111111-1111-4111-8111-111111111111', readingDate: '2026-11-30', reading: 500, tariffRate: 3 };
+    const ok = checkOnceOffLines([{ description: 'Water', quantity: 1, rate: 3, reading: { ...base, previous: { readingDate: '2026-10-31', reading: '480' } } }]);
+    expect('lines' in ok && ok.lines[0].reading!.previous).toEqual({ readingDate: '2026-10-31', reading: 480 });
+    expect(checkOnceOffLines([{ description: 'Water', quantity: 1, rate: 3, reading: { ...base, previous: { readingDate: '2026-12-01', reading: 480 } } }]))
+      .toEqual({ error: 'Line 1: the previous reading must be dated before this one.' });
+  });
+
   it('refuses an incomplete meter reading', () => {
     expect(checkOnceOffLines([{ description: 'Water', quantity: 1, rate: 5, reading: { meterId: 'x', readingDate: '2026-11-30' } }]))
       .toEqual({ error: 'Line 1: the meter reading is incomplete.' });

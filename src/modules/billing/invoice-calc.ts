@@ -118,6 +118,12 @@ export interface LineReading {
   tariffRate?: number | null;   // rand per unit
   cost?: number | null;         // the period's cost, for an unmetered service
   estimated?: boolean;
+  /**
+   * The opening reading, for a meter that has none on record yet: captured
+   * first, so this document can bill the usage since then. Ignored when the
+   * meter already has an earlier reading — the record wins.
+   */
+  previous?: { readingDate: string; reading: number } | null;
 }
 
 /** One line of a once-off invoice or a quote: quantity × rate, its own VAT treatment. */
@@ -172,6 +178,14 @@ export function checkOnceOffLines(raw: unknown): { error: string } | { lines: Ch
       };
       if (!/^[0-9a-f-]{36}$/i.test(reading.meterId) || !/^\d{4}-\d{2}-\d{2}$/.test(reading.readingDate)) {
         return { error: `Line ${n}: the meter reading is incomplete.` };
+      }
+      const pv = rd.previous;
+      if (pv && typeof pv === 'object') {
+        const pr = Number(pv.reading);
+        const pd = String(pv.readingDate ?? '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(pd) || !Number.isFinite(pr) || pr < 0) return { error: `Line ${n}: check the previous reading and its date.` };
+        if (pd >= reading.readingDate) return { error: `Line ${n}: the previous reading must be dated before this one.` };
+        reading.previous = { readingDate: pd, reading: pr };
       }
       for (const k of ['reading', 'tariffRate', 'cost'] as const) {
         const v = reading[k];

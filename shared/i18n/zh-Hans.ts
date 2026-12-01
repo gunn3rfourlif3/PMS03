@@ -1120,10 +1120,10 @@ export const zhHans: Catalogue = {
   'readings.blurbInvoice': '为本单元的电表/水表录入读数并加入明细。发票开具时读数会被保存，每月账单不会重复计费。',
   'readings.blurbQuote': '为本单元的电表/水表录入读数并加入明细。只有报价单转为发票时才会保存读数。',
   'readings.loading': '正在加载表计…',
-  'readings.noMeters': '本单元没有表计。请在“水电”中添加。',
+  'readings.noMeters': '本单元尚无表计。请在下方添加。',
   'readings.last': '上次：{date} {value}',
   'readings.none': '尚无读数',
-  'readings.firstReading': '此表计尚无读数。请先在“水电”中录入首次读数，之后的用量即可计费。',
+  'readings.firstReading': '此表计尚无读数记录：请同时填写上次读数及日期，两者将随发票一起保存。',
   'readings.date': '抄表日期',
   'readings.reading': '读数（{uom}）',
   'readings.tariff': '单价（每 {uom} 兰特）',
@@ -1140,4 +1140,14 @@ export const zhHans: Catalogue = {
   'readings.kind.gas': '燃气',
   'readings.kind.sewerage': '污水',
   'readings.kind.refuse': '垃圾',
+
+  // ── Readings on invoices and quotes. Unreviewed, as the header says.
+  'lines.yourItems': '您的项目',
+  'lines.common': '常用说明',
+  'readings.newMeter': '添加表计',
+  'readings.meterLabel': '标签（可选）',
+  'readings.meterLabelHint': '例如：预付费、热水器',
+  'readings.addMeter': '添加表计',
+  'readings.prevDate': '上次抄表日期',
+  'readings.prevReading': '上次读数（{uom}）',
 };

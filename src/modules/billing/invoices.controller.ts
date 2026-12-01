@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
 import { JwtAuthGuard } from '@modules/auth/jwt-auth.guard';
 import { RolesGuard } from '@modules/auth/roles.guard';
@@ -8,6 +8,7 @@ import { invoiceOutstanding } from '@common/database/invoice-outstanding';
 import { htmlToPdf } from '@common/pdf/html-to-pdf';
 import { InvoiceService, CreateOnceOffInput } from './invoice.service';
 import { loadInvoiceDocument, renderInvoiceHtml } from './invoice-document';
+import { UtilitiesService } from '@modules/utilities/utilities.service';
 
 /**
  * The agency's tenant invoices: the list, a once-off invoice, the document
@@ -21,6 +22,7 @@ export class InvoicesController {
   constructor(
     private readonly invoices: InvoiceService,
     private readonly tenant: TenantContextService,
+    private readonly utilities: UtilitiesService,
   ) {}
 
   @Get()
@@ -130,6 +132,24 @@ export class InvoicesController {
         ORDER BY m.kind`,
       [leaseId],
     );
+  }
+
+  /**
+   * Add a meter to a lease's unit from the invoice / quote form, so a reading
+   * can be taken there and then. Same rules as Utilities → add meter.
+   */
+  @Post('lease-meters/:leaseId')
+  async addLeaseMeter(@Param('leaseId', ParseUUIDPipe) leaseId: string, @Body() body: { kind?: string; label?: string; serial?: string }) {
+    const kinds = ['electricity', 'water', 'gas', 'sewerage', 'refuse'];
+    if (!kinds.includes(String(body?.kind))) throw new BadRequestException('Choose what the meter measures.');
+    const [lease] = await this.tenant.getManager().query(`SELECT unit_id AS "unitId" FROM leases WHERE id = $1 AND deleted_at IS NULL`, [leaseId]);
+    if (!lease) throw new NotFoundException('Lease not found');
+    const m = await this.utilities.createMeter({
+      unitId: lease.unitId, kind: body.kind as any,
+      label: String(body?.label ?? '').trim().slice(0, 60) || undefined,
+      serial: String(body?.serial ?? '').trim().slice(0, 60) || undefined,
+    });
+    return { id: m.id };
   }
 
   /** A once-off invoice. Issued at once: posted, numbered and emailed. */
