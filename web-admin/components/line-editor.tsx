@@ -22,7 +22,9 @@ const VAT_RATE = 0.15;
  * tenant receives are in English.
  */
 export const DESCRIPTION_PRESETS = [
-  'Rental', 'Management Fee', 'Electricity', 'Water', 'Sewage', 'Bank Charges', 'Security', 'Trash charge',
+  'Rental', 'Rental Income', 'Management Fee', 'Maintenance Fee', 'Repair Maintenance',
+  'Electricity', 'Water', 'Sewage', 'Trash charge', 'Security', 'Cleaning', 'Transport', 'Fuel',
+  'Advertising', 'Bank Charges', 'Penalty Fee', 'Refund', 'Donation',
 ] as const;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const num = (s: string) => Number(String(s).replace(/\s/g, '').replace(',', '.'));
