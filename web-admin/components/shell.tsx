@@ -13,6 +13,7 @@ import { useDeployment } from './deployment-provider';
 import { DeploymentCapabilities, isOnSite } from '@/lib/deployment';
 import { useLocale, useT } from './locale-provider';
 import LocaleSwitcher from './locale-switcher';
+import ThemeToggle from './theme-toggle';
 import { NAV_AREA, StaffAccessProvider, useStaffAccess } from './staff-access';
 import type { MessageKey } from '@shared/i18n';
 
@@ -210,7 +211,10 @@ function Footer() {
           {c.email && <a href={`mailto:${c.email}`} className="hover:text-brand">{c.email}</a>}
           {c.website && <a href={`https://${c.website}`} target="_blank" rel="noreferrer" className="hover:text-brand">{c.website}</a>}
         </div>
-        <PoweredBy />
+        <div className="flex flex-wrap items-center gap-3">
+          <ThemeToggle />
+          <PoweredBy />
+        </div>
       </div>
     </footer>
   );

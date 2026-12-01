@@ -1,7 +1,7 @@
 import './globals.css';
 import SortableTables from '@/components/sortable-tables';
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import BrandProvider from '@/components/brand-provider';
 import Shell from '@/components/shell';
 import { brandForHost, brandKeyFromHost, isPlatformHostFor } from '@/lib/brand-shared';
@@ -9,7 +9,7 @@ import DeploymentProvider from '@/components/deployment-provider';
 import { resolveDeploymentProfile } from '@/lib/deployment';
 import LocaleProvider from '@/components/locale-provider';
 import { resolveRequestLocale } from '@/lib/locale';
-import { resolveTheme } from '@/lib/theme';
+import { THEME_COOKIE, resolveThemeChoice } from '@/lib/theme';
 import { enabledLocales } from '@shared/i18n';
 
 // Title/description must carry the brand name: this is what crawlers (and
@@ -85,7 +85,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   // Light unless a deployment opts in, so production is untouched. Resolved
   // here rather than in the browser because a class applied on mount gives
   // every load a white flash before the dark paint lands.
-  const theme = resolveTheme(process.env.DEPLOYMENT_THEME);
+  // A deployment that sets DEPLOYMENT_THEME also gets a light/dark switch; the
+  // viewer's choice rides in a cookie so it is right on the first paint too.
+  const { theme, toggle } = resolveThemeChoice(process.env.DEPLOYMENT_THEME, cookies().get(THEME_COOKIE)?.value);
   // Comma-separated hrefs to leave out of the menu. Unset everywhere but the
   // on-site demo, so production menus are untouched.
   const hiddenNav = (process.env.DEPLOYMENT_HIDE_NAV ?? '')
@@ -96,7 +98,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // the viewer has a stored preference. `suppressHydrationWarning` covers
     // exactly that one attribute — without it React warns on every load where a
     // stored locale differs from the deployment's.
-    <html lang={locale} data-theme={theme} suppressHydrationWarning>
+    <html lang={locale} data-theme={theme} data-themable={toggle ? '' : undefined} suppressHydrationWarning>
       <body>
         <BrandProvider initial={brand}>
           <LocaleProvider initial={locale} locales={locales}>

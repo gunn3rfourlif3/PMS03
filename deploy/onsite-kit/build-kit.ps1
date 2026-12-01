@@ -26,7 +26,7 @@
 param(
   [string]$Slug = 'midnight-masquerade',
   [ValidateSet('onsite_backoffice', 'onsite_connected')][string]$DeploymentProfile = 'onsite_backoffice',
-  [string]$Theme = 'dark',
+  [ValidateSet('light', 'dark')][string]$Theme = 'light',
   [string]$Locale = 'zh-Hans',
   [string]$DefaultLocale = 'en',
   [switch]$NoDemoConsole,
@@ -152,7 +152,7 @@ $envLines = @(
 [System.IO.File]::WriteAllLines((Join-Path $Out '.env'), [string[]]$envLines, (New-Object System.Text.UTF8Encoding $false))
 
 $manifest = [ordered]@{
-  tag = $Tag; agency = $agency; slug = $Slug; profile = $DeploymentProfile
+  tag = $Tag; agency = $agency; slug = $Slug; profile = $DeploymentProfile; theme = $Theme
   commit = $commit; uncommittedChanges = $dirty; built = (Get-Date).ToString('s')
   images = (Get-FileHash (Join-Path $Out 'images.tar') -Algorithm SHA256).Hash
   data = (Get-FileHash (Join-Path $Out 'data.dump') -Algorithm SHA256).Hash

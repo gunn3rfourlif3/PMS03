@@ -2107,4 +2107,9 @@ export const en = {
   'invoices.form.select': 'Select',
   'readings.optional': '(optional)',
   'readings.chooseLease': 'Choose a lease above to take meter readings for its unit.',
+
+  // ── Theme switch ──
+  'shell.theme.label': 'Theme',
+  'shell.theme.light': 'Light',
+  'shell.theme.dark': 'Dark',
 } as const;

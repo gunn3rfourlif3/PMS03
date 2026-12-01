@@ -15,6 +15,7 @@ export {
 } from './brand-shared';
 
 import { Branding, VENDOR_SLUG, PLATFORM_DOMAIN, brandKeyFromHost } from './brand-shared';
+import { LIGHT_BRAND_MIX } from './theme';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? 'http://localhost:3000/api';
 
@@ -50,14 +51,31 @@ export function applyTheme(b: Branding) {
   if (typeof document === 'undefined') return;
   const r = document.documentElement.style;
   const c = b.colors;
-  // Set by the server from DEPLOYMENT_THEME, before this ever runs.
-  const dark = document.documentElement.dataset.theme === 'dark';
+  // Set by the server from DEPLOYMENT_THEME (and, where the deployment has a
+  // light/dark switch, the viewer's cookie) before this runs. The switch calls
+  // this again after flipping the attribute, so every branch below must also
+  // UNDO what the other theme set, not just set its own.
+  const root = document.documentElement;
+  const dark = root.dataset.theme === 'dark';
+  // A deployment with the switch owns its surfaces in globals.css in BOTH
+  // themes, and keeps the menu exactly as the dark theme draws it.
+  const themable = root.hasAttribute('data-themable');
 
   // The agency's own colours always apply — that is the whole point of a
-  // white-label product.
-  r.setProperty('--brand', c.brand);
-  r.setProperty('--onbrand', c.onBrand);
+  // white-label product. --nav-brand is the colour as recorded, which the
+  // menu keeps in both themes on a switchable deployment.
+  r.setProperty('--nav-brand', c.brand);
+  r.setProperty('--nav-onbrand', c.onBrand);
   r.setProperty('--accent', c.accent);
+  if (themable && !dark) {
+    // A brand picked to glow on near-black washes out on white; deepen it
+    // for the light pages only.
+    r.setProperty('--brand', LIGHT_BRAND_MIX(c.brand));
+    r.setProperty('--onbrand', '#ffffff');
+  } else {
+    r.setProperty('--brand', c.brand);
+    r.setProperty('--onbrand', c.onBrand);
+  }
 
   // SURFACES BELONG TO THE THEME, NOT TO THE BRANDING RECORD.
   //
@@ -68,17 +86,16 @@ export function applyTheme(b: Branding) {
   // the instant the branding fetch resolved, which looked like the theme flag
   // being ignored rather than being overwritten a moment later.
   //
-  // In dark, globals.css owns the surfaces and derives --tint from --brand.
-  if (!dark) {
-    r.setProperty('--tint', c.tint);
-    r.setProperty('--ink', c.ink);
-    r.setProperty('--muted', c.muted);
-    r.setProperty('--line', c.line);
-    r.setProperty('--bg', c.bg);
-    r.setProperty('--card', c.card);
-    r.setProperty('--danger', c.danger);
-    r.setProperty('--dangerbg', c.dangerBg);
-    r.setProperty('--success', c.success);
+  // So the record's surfaces apply only on a plain light deployment; in dark,
+  // and on a switchable one, globals.css owns them.
+  const surfaces: [string, string][] = [
+    ['--tint', c.tint], ['--ink', c.ink], ['--muted', c.muted], ['--line', c.line],
+    ['--bg', c.bg], ['--card', c.card], ['--danger', c.danger],
+    ['--dangerbg', c.dangerBg], ['--success', c.success],
+  ];
+  for (const [k, v] of surfaces) {
+    if (!dark && !themable) r.setProperty(k, v);
+    else r.removeProperty(k);
   }
 
   // Same rule for type: an agency that names a typeface gets it in either
@@ -87,8 +104,10 @@ export function applyTheme(b: Branding) {
   const namedHead = b.font.headingFamily && b.font.headingFamily !== 'System';
   if (named) r.setProperty('--font', `"${b.font.family}", ${SYSTEM_STACK}`);
   else if (!dark) r.setProperty('--font', SYSTEM_STACK);
+  else r.removeProperty('--font');
   if (namedHead) r.setProperty('--font-heading', `"${b.font.headingFamily}", ${SYSTEM_STACK}`);
   else if (!dark) r.setProperty('--font-heading', HEADING_STACK);
+  else r.removeProperty('--font-heading');
 
   if (b.font.webUrl && !document.getElementById('brand-font')) {
     const link = document.createElement('link');

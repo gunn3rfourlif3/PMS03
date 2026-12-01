@@ -26,11 +26,15 @@
 }
 
 /* ─── Dark ─────────────────────────────────────────────────────────────────
-   Served only where DEPLOYMENT_THEME=dark (see lib/theme.ts). Tokens only:
+   Served where DEPLOYMENT_THEME=dark, or where a viewer on a switchable
+   deployment picked dark (see lib/theme.ts). On a switchable deployment the
+   menu wears these tokens in BOTH themes, so it looks the same either way.
+   Tokens only:
    a component that reads --card, --ink and --line follows without being
    touched, which is what keeps this from forking every screen. The attribute
    selector outranks :root, and --brand stays whatever applyTheme set inline. */
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+:root[data-themable] .sidebar-dark {
   --onbrand: #071009;
   --ink: #EEF1F6;
   --muted: #8A93A3;
@@ -51,6 +55,42 @@
      not cleverness. See demo/profiles/midnight-masquerade.json. */
   --font: "Space Grotesk", "Plus Jakarta Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-heading: "Space Grotesk", "Plus Jakarta Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* The menu on a switchable deployment: the agency's colour as recorded (the
+   light pages use a deeper one), and the dark theme's face. */
+:root[data-themable] .sidebar-dark {
+  --brand: var(--nav-brand);
+  --onbrand: var(--nav-onbrand);
+  font-family: var(--font);
+}
+
+/* ─── Light, on a switchable deployment ────────────────────────────────────
+   The light pages drawn for Midnight Masquerade: a neutral grey ground (no
+   green cast), white cards with a firm edge and a deeper lift so sections
+   stand apart. Production light (DEPLOYMENT_THEME unset) never sees this. */
+:root[data-themable][data-theme="light"] {
+  --ink: #10231A;
+  --figure: #0B1A13;
+  --ink-soft: rgba(16, 35, 26, .80);
+  --muted: #5D6F65;
+  --line: #CDD1D6;
+  --bg: #E6E7E9;
+  --card: #FFFFFF;
+  --tint: color-mix(in srgb, var(--brand) 12%, #FFFFFF);
+  --danger: #9A3412;
+  --dangerbg: #FDECE4;
+  --success: #13734B;
+  --elev: 0 2px 4px rgba(17, 24, 32, .08), 0 22px 40px -20px rgba(17, 24, 32, .40);
+}
+:root[data-themable][data-theme="light"] body {
+  background: linear-gradient(180deg, #E0E1E3 0%, #E6E7E9 55%, #E6E7E9 100%);
+  background-attachment: fixed;
+}
+:root[data-themable][data-theme="light"] .glass,
+:root[data-themable][data-theme="light"] .glass-strong {
+  border-color: #C3C8CE;
+  box-shadow: var(--elev);
 }
 
 /* Figures are mono on dark: the mock sets every amount in JetBrains Mono so
@@ -431,12 +471,12 @@ th[data-sortable][aria-sort="descending"]::after { opacity: .9; border-bottom: 0
 .print-only { display: none; }
 @media print {
   @page { size: A4; margin: 12mm; }
-  :root, :root[data-theme="dark"] {
+  :root, :root[data-theme="dark"], :root[data-themable][data-theme="light"] {
     --ink: #111; --figure: #111; --ink-soft: #333; --muted: #555; --line: #cfcfcf;
     --bg: #fff; --card: #fff; --tint: #f1f1f1; --danger: #a01818; --dangerbg: #fff; --success: #0a6b46;
     --elev: none;
   }
-  html, body, :root[data-theme="dark"] body { background: #fff !important; color: #111 !important; }
+  html, body, :root[data-theme="dark"] body, :root[data-themable][data-theme="light"] body { background: #fff !important; color: #111 !important; }
   [data-print-hide], button, .btn, .seg, [role="switch"], [role="dialog"] { display: none !important; }
   [data-shell] { padding-left: 0 !important; }
   main { max-width: none !important; padding: 0 !important; margin: 0 !important; }

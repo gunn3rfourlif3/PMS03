@@ -28,6 +28,8 @@ foreach ($f in 'compose.yml', 'Caddyfile', 'setup-app-role.sql', 'common.ps1', '
   Copy-Item (Join-Path $Kit $f) (Join-Path $InstallDir $f) -Force
 }
 Set-EnvValue $envFile 'KIT_TAG' $manifest.tag
+# The kit's default theme (staff can still switch light/dark in the footer).
+if ($manifest.theme) { Set-EnvValue $envFile 'DEPLOYMENT_THEME' $manifest.theme }
 # Mail settings arrived after the first kits: add the empty keys so the
 # README's "Sending real email" steps have lines to fill in.
 foreach ($k in 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS') {

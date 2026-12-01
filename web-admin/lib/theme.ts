@@ -24,3 +24,27 @@ export function resolveTheme(value?: string | null): Theme {
   if (!raw) return DEFAULT_THEME;
   return (THEMES as readonly string[]).includes(raw) ? (raw as Theme) : DEFAULT_THEME;
 }
+
+/** The cookie a viewer's own choice is kept in, read by the layout so the
+ *  first paint is already in their theme. */
+export const THEME_COOKIE = 'locare-theme';
+
+/**
+ * The theme to serve, and whether staff may switch it.
+ *
+ * A deployment that SETS `DEPLOYMENT_THEME` gets a light/dark switch, with the
+ * env value as its default and the viewer's cookie on top. One that leaves it
+ * unset — every production container — keeps today's light theme and no
+ * switch, so no agency's back office changes under it.
+ */
+export function resolveThemeChoice(envValue?: string | null, cookieValue?: string | null): { theme: Theme; toggle: boolean } {
+  const env = (envValue ?? '').trim();
+  if (!env) return { theme: DEFAULT_THEME, toggle: false };
+  const cookie = (cookieValue ?? '').trim().toLowerCase();
+  const theme = (THEMES as readonly string[]).includes(cookie) ? (cookie as Theme) : resolveTheme(env);
+  return { theme, toggle: true };
+}
+
+/** A light-theme brand deep enough to carry white text: a brand chosen to
+ *  glow on dark (Midnight Masquerade's mint) washes out on white. */
+export const LIGHT_BRAND_MIX = (brand: string) => `color-mix(in srgb, ${brand} 45%, #0B3526)`;

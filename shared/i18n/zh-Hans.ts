@@ -1158,4 +1158,9 @@ export const zhHans: Catalogue = {
   'invoices.form.select': '选择',
   'readings.optional': '（可选）',
   'readings.chooseLease': '请先在上方选择租约，再为其单元录入抄表读数。',
+
+  // ── Theme switch. Unreviewed, as the header says.
+  'shell.theme.label': '主题',
+  'shell.theme.light': '浅色',
+  'shell.theme.dark': '深色',
 };
