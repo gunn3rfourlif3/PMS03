@@ -70,13 +70,13 @@ export default function LoginPage() {
     } finally { setBusy(false); }
   };
 
-  if (resuming === null) return <div className="min-h-screen" />;
+  if (resuming === null) return <div className="login-dark min-h-screen" />;
   if (resuming) {
-    return <div className="grid min-h-screen place-items-center p-4"><div className="text-sm text-muted">{t('login.signingIn')}</div></div>;
+    return <div className="login-dark grid min-h-screen place-items-center p-4"><div className="text-sm text-muted">{t('login.signingIn')}</div></div>;
   }
 
   return (
-    <div className="grid min-h-screen place-items-center p-4">
+    <div className="login-dark grid min-h-screen place-items-center p-4">
       <div className="cta-card w-full max-w-md rounded-3xl p-8 animate-fade-up">
         <div className="mb-6">
           {b.logo.wordmarkUrl ? (

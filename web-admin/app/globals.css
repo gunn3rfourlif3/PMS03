@@ -34,7 +34,8 @@
    touched, which is what keeps this from forking every screen. The attribute
    selector outranks :root, and --brand stays whatever applyTheme set inline. */
 :root[data-theme="dark"],
-:root[data-themable] .sidebar-dark {
+:root[data-themable] .sidebar-dark,
+:root[data-themable] .login-dark {
   --onbrand: #071009;
   --ink: #EEF1F6;
   --muted: #8A93A3;
@@ -59,10 +60,19 @@
 
 /* The menu on a switchable deployment: the agency's colour as recorded (the
    light pages use a deeper one), and the dark theme's face. */
-:root[data-themable] .sidebar-dark {
+:root[data-themable] .sidebar-dark,
+:root[data-themable] .login-dark {
   --brand: var(--nav-brand);
   --onbrand: var(--nav-onbrand);
   font-family: var(--font);
+}
+/* The sign-in page stays exactly as the dark theme draws it, whichever theme
+   is chosen: it fills the screen with the dark ground. */
+:root[data-themable] .login-dark {
+  color: var(--ink-soft);
+  background:
+    radial-gradient(900px 460px at 100% -20%, color-mix(in srgb, var(--brand) 14%, transparent), transparent 62%),
+    var(--bg);
 }
 
 /* ─── Light, on a switchable deployment ────────────────────────────────────
@@ -87,8 +97,8 @@
   background: linear-gradient(180deg, #E0E1E3 0%, #E6E7E9 55%, #E6E7E9 100%);
   background-attachment: fixed;
 }
-:root[data-themable][data-theme="light"] .glass,
-:root[data-themable][data-theme="light"] .glass-strong {
+:root[data-themable][data-theme="light"] .glass:not(.login-dark *),
+:root[data-themable][data-theme="light"] .glass-strong:not(.login-dark *) {
   border-color: #C3C8CE;
   box-shadow: var(--elev);
 }
@@ -98,7 +108,7 @@
 :root[data-themable][data-theme="light"] .dash-td { border-bottom: 1px solid #DADDE1; }
 :root[data-themable][data-theme="light"] .dash-tr:last-child .dash-td { border-bottom: 0; }
 :root[data-themable][data-theme="light"] .dash-tr:hover .dash-td { background: color-mix(in srgb, var(--brand) 5%, #FFFFFF); }
-:root[data-themable][data-theme="light"] .btn-ghost.dash-pay {
+:root[data-themable][data-theme="light"] .btn-ghost.dash-pay:not(.login-dark *) {
   padding: .42rem .95rem; font-size: 12.5px;
   background: color-mix(in srgb, var(--brand) 9%, #FFFFFF);
   border: 1px solid color-mix(in srgb, var(--brand) 35%, #FFFFFF);
@@ -106,7 +116,7 @@
   -webkit-backdrop-filter: none; backdrop-filter: none;
   box-shadow: 0 1px 2px rgba(17, 24, 32, .06);
 }
-:root[data-themable][data-theme="light"] .btn-ghost.dash-pay:hover:not(:disabled) {
+:root[data-themable][data-theme="light"] .btn-ghost.dash-pay:hover:not(:disabled):not(.login-dark *) {
   background: var(--brand); border-color: var(--brand); color: #FFFFFF;
   box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--brand) 70%, transparent);
 }
@@ -114,32 +124,32 @@
 /* Buttons on the light pages: white with a visible edge (the frosted ghost
    vanished on white cards), a deeper gradient primary, and a "done" state
    that stays legible instead of fading to half opacity. */
-:root[data-themable][data-theme="light"] .btn-ghost {
+:root[data-themable][data-theme="light"] .btn-ghost:not(.login-dark *) {
   background: #FFFFFF;
   -webkit-backdrop-filter: none; backdrop-filter: none;
   border-color: #C3C8CE;
   color: var(--ink);
   box-shadow: 0 1px 2px rgba(17, 24, 32, .08);
 }
-:root[data-themable][data-theme="light"] .btn-ghost:hover:not(:disabled) {
+:root[data-themable][data-theme="light"] .btn-ghost:hover:not(:disabled):not(.login-dark *) {
   border-color: color-mix(in srgb, var(--brand) 50%, #FFFFFF);
   background: color-mix(in srgb, var(--brand) 6%, #FFFFFF);
   color: var(--brand);
 }
-:root[data-themable][data-theme="light"] .btn-ghost svg { color: var(--brand); }
-:root[data-themable][data-theme="light"] .btn-primary {
+:root[data-themable][data-theme="light"] .btn-ghost svg:not(.login-dark *) { color: var(--brand); }
+:root[data-themable][data-theme="light"] .btn-primary:not(.login-dark *) {
   background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 78%, #0B3526) 0%, var(--brand) 100%);
   color: #FFFFFF;
   box-shadow: 0 1px 2px rgba(17, 24, 32, .12), 0 10px 22px -12px color-mix(in srgb, var(--brand) 80%, transparent);
 }
-:root[data-themable][data-theme="light"] .btn-primary:disabled {
+:root[data-themable][data-theme="light"] .btn-primary:disabled:not(.login-dark *) {
   opacity: 1;
   background: color-mix(in srgb, var(--brand) 12%, #FFFFFF);
   border-color: color-mix(in srgb, var(--brand) 30%, #FFFFFF);
   color: var(--brand);
   box-shadow: none;
 }
-:root[data-themable][data-theme="light"] .input {
+:root[data-themable][data-theme="light"] .input:not(.login-dark *) {
   background: #FFFFFF;
   border-color: #C3C8CE;
 }
