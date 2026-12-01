@@ -405,7 +405,7 @@ export default function Dashboard() {
                         {capabilities.manualPayments && (
                           <td className="dash-td text-right">
                             {owing && (
-                              <Button variant="ghost" onClick={() => setPayFor(r)}>{t('payment.record')}</Button>
+                              <Button variant="ghost" className="dash-pay" onClick={() => setPayFor(r)}>{t('payment.record')}</Button>
                             )}
                           </td>
                         )}

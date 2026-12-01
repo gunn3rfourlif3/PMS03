@@ -93,6 +93,28 @@
   box-shadow: var(--elev);
 }
 
+/* Rent roll on the light pages: each row its own band, and a payment button
+   that reads as an action rather than a floating outline. */
+:root[data-themable][data-theme="light"] .dash-tr:nth-child(even) .dash-td { background: #F3F4F6; }
+:root[data-themable][data-theme="light"] .dash-tr:hover .dash-td { background: color-mix(in srgb, var(--brand) 7%, #FFFFFF); }
+:root[data-themable][data-theme="light"] .dash-td { border-bottom: 0; }
+:root[data-themable][data-theme="light"] .dash-td:first-child { padding-left: 12px; border-radius: 10px 0 0 10px; }
+:root[data-themable][data-theme="light"] .dash-td:last-child { padding-right: 12px; border-radius: 0 10px 10px 0; }
+:root[data-themable][data-theme="light"] .dash-th:first-child { padding-left: 12px; }
+:root[data-themable][data-theme="light"] .dash-th:last-child { padding-right: 12px; }
+:root[data-themable][data-theme="light"] .dash-pay {
+  padding: .42rem .95rem; font-size: 12.5px;
+  background: color-mix(in srgb, var(--brand) 9%, #FFFFFF);
+  border: 1px solid color-mix(in srgb, var(--brand) 35%, #FFFFFF);
+  color: var(--brand);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: 0 1px 2px rgba(17, 24, 32, .06);
+}
+:root[data-themable][data-theme="light"] .dash-pay:hover {
+  background: var(--brand); border-color: var(--brand); color: #FFFFFF;
+  box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--brand) 70%, transparent);
+}
+
 /* Figures are mono on dark: the mock sets every amount in JetBrains Mono so
    columns of rands align on the digit, which is most of why it reads as a
    console rather than a web page. */
