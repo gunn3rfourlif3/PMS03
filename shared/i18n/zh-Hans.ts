@@ -951,7 +951,7 @@ export const zhHans: Catalogue = {
   'invoices.form.change': '更换',
   'invoices.form.lines': '明细',
   'invoices.form.dueDate': '到期日',
-  'invoices.form.ownerNote': '开具后，发票将入账、获得下一个编号，并连同 PDF 发送给租户。开具后无法修改。针对此发票的付款会像租金一样计入业主对账单。',
+  'invoices.form.ownerNote': '开具后，发票将获得编号并连同 PDF 发送，之后无法修改。',
   'invoices.form.issue': '开具发票',
   'invoices.confirm.title': '开具此发票？',
   'invoices.confirm.emailed': '向 {name} 收取 {amount}。发票将立即编号并发送，开具后无法修改。',
@@ -1150,4 +1150,12 @@ export const zhHans: Catalogue = {
   'readings.addMeter': '添加表计',
   'readings.prevDate': '上次抄表日期',
   'readings.prevReading': '上次读数（{uom}）',
+
+  // ── Readings on invoices and quotes. Unreviewed, as the header says.
+  'lines.problem.vat': '第 {n} 行：请选择增值税（服务费 15%，住宅租金免税）。',
+  'lines.vat.choose': '请选择…',
+  'invoices.form.clickLease': '点击租约进行选择。',
+  'invoices.form.select': '选择',
+  'readings.optional': '（可选）',
+  'readings.chooseLease': '请先在上方选择租约，再为其单元录入抄表读数。',
 };

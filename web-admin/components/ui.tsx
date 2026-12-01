@@ -132,14 +132,14 @@ const ROOT_PATHS = ['/', '/portal', '/login'];
  * tables in whatever order they are sorted — with the date it was printed.
  * `printable={false}` for a page where printing makes no sense.
  */
-export function PageHeader({ title, subtitle, action, printable = true }: { title: string; subtitle?: string; action?: React.ReactNode; printable?: boolean }) {
+export function PageHeader({ title, subtitle, action, printable = true, back = true }: { title: string; subtitle?: string; action?: React.ReactNode; printable?: boolean; back?: boolean }) {
   const path = usePathname();
   const router = useRouter();
   const { t, date } = useLocale();
   // After mount only: a server-rendered timestamp would never match the client's.
   const [printedOn, setPrintedOn] = useState('');
   useEffect(() => { setPrintedOn(date(new Date())); }, [date]);
-  const showBack = !ROOT_PATHS.includes(path);
+  const showBack = back && !ROOT_PATHS.includes(path);
   // Portal sub-pages go back to the portal overview; everything else uses history.
   const goBack = () => (path.startsWith('/portal') ? router.push('/portal') : router.back());
 

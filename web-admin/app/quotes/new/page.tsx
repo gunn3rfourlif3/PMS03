@@ -70,24 +70,24 @@ function QuoteForm() {
   return (
     <div className="max-w-5xl">
       <Link href={editId ? `/quotes/${editId}` : '/quotes'} className="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-ink"><ArrowLeft size={14} /> {t('quotes.back')}</Link>
-      <PageHeader title={editId ? t('quotes.editTitle') : t('quotes.newTitle')} subtitle={t('quotes.newSubtitle')} printable={false} />
+      <PageHeader title={editId ? t('quotes.editTitle') : t('quotes.newTitle')} subtitle={t('quotes.newSubtitle')} printable={false} back={false} />
       {err && <div className="mb-4 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err}</div>}
       <GlassCard className="mb-4">
-        <div className="mb-3 font-heading text-base font-bold text-ink">{t('invoices.form.lease')}</div>
+        <div className="mb-3 font-heading text-base font-bold text-ink"><span className="mr-2 text-brand">1</span>{t('invoices.form.lease')}</div>
         <LeasePicker value={lease} onChange={setLease} />
       </GlassCard>
-      {lease && (
+      {(
         <GlassCard className="mb-4">
-          <div className="mb-1 font-heading text-base font-bold text-ink">{t('readings.title')}</div>
+          <div className="mb-1 font-heading text-base font-bold text-ink"><span className="mr-2 text-brand">2</span>{t('readings.title')} <span className="text-sm font-normal text-muted">{t('readings.optional')}</span></div>
           <p className="mb-3 text-xs text-muted">{t('readings.blurbQuote')}</p>
-          <UtilityReadings leaseId={lease.id} lines={lines} vatRegistered={vatRegistered}
-            onAdd={(l) => setLines([...lines.filter((x) => x.description.trim() || x.rate.trim()), l])} />
+          {!lease ? <p className="text-sm text-muted">{t('readings.chooseLease')}</p> : <UtilityReadings leaseId={lease.id} lines={lines} vatRegistered={vatRegistered}
+            onAdd={(l) => setLines([...lines.filter((x) => x.description.trim() || x.rate.trim()), l])} />}
         </GlassCard>
       )}
 
       <GlassCard className="mb-4">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <div className="font-heading text-base font-bold text-ink">{t('invoices.form.lines')}</div>
+          <div className="font-heading text-base font-bold text-ink"><span className="mr-2 text-brand">3</span>{t('invoices.form.lines')}</div>
           <Link href="/invoices/items" className="text-sm text-muted hover:text-ink">{t('items.manage')}</Link>
         </div>
         <LineEditor lines={lines} onChange={setLines} items={items} vatRegistered={vatRegistered} />

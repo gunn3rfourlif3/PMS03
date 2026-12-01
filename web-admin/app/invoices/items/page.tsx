@@ -49,7 +49,7 @@ export default function ItemsPage() {
   return (
     <div className="max-w-5xl">
       <Link href="/invoices" className="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-ink"><ArrowLeft size={14} /> {t('invoices.back')}</Link>
-      <PageHeader title={t('items.title')} subtitle={t('items.subtitle')}
+      <PageHeader back={false} title={t('items.title')} subtitle={t('items.subtitle')}
         action={<Button onClick={() => setEdit({ active: true, vatType: vatRegistered ? 'standard' : 'none' })}><Plus size={15} /> {t('items.add')}</Button>} />
       {err && <div className="mb-4 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err}</div>}
 

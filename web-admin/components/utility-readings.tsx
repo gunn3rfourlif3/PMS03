@@ -103,7 +103,7 @@ export default function UtilityReadings({ leaseId, lines, onAdd, vatRegistered }
             description: m.metered ? `${what} ${period} (${consumption ?? 0} ${m.uom})` : `${what} ${period}`,
             quantity: m.metered && Number.isFinite(tariff) && tariff > 0 ? String(consumption) : '1',
             rate: m.metered ? String(tariff) : String(cost),
-            vatType: (vatRegistered ? 'standard' : 'none') as VatType,
+            vatType: (vatRegistered ? '' : 'none') as VatType | '',
             reading: {
               meterId: m.id, readingDate: d.date, estimated: d.estimated,
               ...(m.metered ? { reading, tariffRate: tariff } : { cost }),

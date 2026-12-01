@@ -37,12 +37,17 @@ export default function LeasePicker({ value, onChange }: { value: any | null; on
         <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
         <input className="input !pl-9" autoFocus value={q} placeholder={t('invoices.form.leaseSearch')} aria-label={t('invoices.form.leaseSearch')} onChange={(e) => setQ(e.target.value)} />
       </label>
-      <ul className="mt-2 max-h-72 overflow-y-auto">
+      <p className="mt-2 text-xs text-muted">{t('invoices.form.clickLease')}</p>
+      <ul className="mt-1 max-h-72 space-y-1 overflow-y-auto">
         {options.map((o) => (
           <li key={o.id}>
-            <button type="button" onClick={() => onChange(o)} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-black/[0.04]">
+            <button type="button" onClick={() => onChange(o)}
+              className="group flex w-full items-center justify-between gap-3 rounded-lg border border-line px-3 py-2 text-left text-sm transition hover:border-[color:var(--brand)] hover:bg-black/[0.03]">
               <span><span className="font-medium text-ink">{o.unitLabel}</span>{o.tenantName && <span className="text-muted"> · {o.tenantName}</span>}</span>
-              {o.status !== 'active' && <Badge tone="muted">{t('invoices.form.leaseEnded')}</Badge>}
+              <span className="flex items-center gap-2">
+                {o.status !== 'active' && <Badge tone="muted">{t('invoices.form.leaseEnded')}</Badge>}
+                <span className="text-xs font-semibold text-brand opacity-60 group-hover:opacity-100">{t('invoices.form.select')} →</span>
+              </span>
             </button>
           </li>
         ))}

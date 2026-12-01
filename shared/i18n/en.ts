@@ -1900,7 +1900,7 @@ export const en = {
   'invoices.form.change': 'Change',
   'invoices.form.lines': 'Lines',
   'invoices.form.dueDate': 'Due date',
-  'invoices.form.ownerNote': 'Issuing posts the invoice, gives it the next number and emails it to the tenant with a PDF. It can\'t be edited afterwards. Payments against it reach the owner\'s statement, like rent.',
+  'invoices.form.ownerNote': 'Issuing numbers the invoice and emails it with a PDF. It can\'t be changed afterwards.',
   'invoices.form.issue': 'Issue invoice',
   'invoices.confirm.title': 'Issue this invoice?',
   'invoices.confirm.emailed': '{amount} to {name}. It will be numbered and emailed now, and can\'t be edited afterwards.',
@@ -2099,4 +2099,12 @@ export const en = {
   'readings.addMeter': 'Add meter',
   'readings.prevDate': 'Previous reading date',
   'readings.prevReading': 'Previous reading ({uom})',
+
+  // ── Readings on invoices and quotes ──
+  'lines.problem.vat': 'Line {n}: choose the VAT (15% for fees, Exempt for residential rent).',
+  'lines.vat.choose': 'Choose…',
+  'invoices.form.clickLease': 'Click a lease to choose it.',
+  'invoices.form.select': 'Select',
+  'readings.optional': '(optional)',
+  'readings.chooseLease': 'Choose a lease above to take meter readings for its unit.',
 } as const;
