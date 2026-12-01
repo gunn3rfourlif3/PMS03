@@ -106,6 +106,20 @@ export function buildRentInvoice(
 export type VatType = 'standard' | 'zero' | 'exempt' | 'none';
 export const VAT_TYPES: readonly VatType[] = ['standard', 'zero', 'exempt', 'none'];
 
+/**
+ * A meter reading captured on the document itself. The server prices it —
+ * quantity is the consumption since the previous reading, rate the tariff —
+ * and an invoice captures it (linked, so the monthly run never bills it again).
+ */
+export interface LineReading {
+  meterId: string;
+  readingDate: string;          // YYYY-MM-DD
+  reading?: number | null;      // the dial, for a metered point
+  tariffRate?: number | null;   // rand per unit
+  cost?: number | null;         // the period's cost, for an unmetered service
+  estimated?: boolean;
+}
+
 /** One line of a once-off invoice or a quote: quantity × rate, its own VAT treatment. */
 export interface ChargeLineInput {
   itemCode?: string;
@@ -113,6 +127,7 @@ export interface ChargeLineInput {
   quantity: number;
   rate: number;       // tax-exclusive, per unit, major units
   vatType: VatType;
+  reading?: LineReading;
 }
 /** @deprecated name kept for callers; same shape. */
 export type OnceOffLineInput = ChargeLineInput;
@@ -144,9 +159,26 @@ export function checkOnceOffLines(raw: unknown): { error: string } | { lines: Ch
     if (!Number.isFinite(quantity) || quantity <= 0) return { error: `Line ${n} needs a quantity above zero.` };
     if (quantity > 1_000_000 || !decimals(quantity, 3)) return { error: `Line ${n}: check the quantity (up to three decimals).` };
     if (!Number.isFinite(rate) || rate <= 0) return { error: `Line ${n} needs a rate above zero.` };
-    if (!decimals(rate, 2)) return { error: `Line ${n}: use rands and cents for the rate (two decimals at most).` };
+    // Four decimals: utility tariffs are quoted to the hundredth of a cent.
+    if (!decimals(rate, 4)) return { error: `Line ${n}: the rate has too many decimals (four at most).` };
     if (round2(quantity * rate) > ONCE_OFF_MAX_AMOUNT) return { error: `Line ${n}: that amount is too large for one line.` };
-    lines.push({ ...(itemCode ? { itemCode } : {}), description, quantity, rate: round2(rate), vatType });
+    const rd = (r as any)?.reading;
+    let reading: LineReading | undefined;
+    if (rd && typeof rd === 'object') {
+      const opt = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v));
+      reading = {
+        meterId: String(rd.meterId ?? ''), readingDate: String(rd.readingDate ?? ''),
+        reading: opt(rd.reading), tariffRate: opt(rd.tariffRate), cost: opt(rd.cost), estimated: rd.estimated === true,
+      };
+      if (!/^[0-9a-f-]{36}$/i.test(reading.meterId) || !/^\d{4}-\d{2}-\d{2}$/.test(reading.readingDate)) {
+        return { error: `Line ${n}: the meter reading is incomplete.` };
+      }
+      for (const k of ['reading', 'tariffRate', 'cost'] as const) {
+        const v = reading[k];
+        if (v !== null && v !== undefined && (!Number.isFinite(v) || v < 0)) return { error: `Line ${n}: check the meter reading figures.` };
+      }
+    }
+    lines.push({ ...(itemCode ? { itemCode } : {}), description, quantity, rate: Math.round(rate * 10000) / 10000, vatType, ...(reading ? { reading } : {}) });
   }
   return { lines };
 }
@@ -170,9 +202,10 @@ export function buildOnceOffInvoice(
       description: l.description,
       amount: round2(l.quantity * l.rate),
       quantity: l.quantity,
-      rate: round2(l.rate),
+      rate: Math.round(l.rate * 10000) / 10000,
       vatType,
       ...(l.itemCode ? { itemCode: l.itemCode } : {}),
+      ...(l.reading ? { reading: l.reading } : {}),
       ...(tax && vatType === 'standard' ? { vatable: true } : {}),
     };
   });

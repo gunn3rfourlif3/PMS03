@@ -245,6 +245,8 @@ Every invoice your tenants receive: the monthly rent invoices from the bill run,
 
 **How do I charge a tenant for something once?** Select **New invoice**, find the lease by unit, property or tenant, add a line for each charge (item, description, quantity, rate and VAT), choose the due date and select **Issue invoice**. Ended leases are listed too, for damage found at move-out.
 
+**Can I bill electricity or water usage on an invoice?** Yes. Once the lease is chosen, **Utility readings** lists the unit's meters with their last figure. Enter the reading date, the new reading and the tariff (or, for a service without a meter, the period's cost), and select **Add as line**. Quantity and rate come from the meter. The reading is saved when the invoice is issued, and the monthly bill run will not bill it again. A meter needs a first reading under Utilities before usage can be billed.
+
 **What is Items & rates?** Your list of things you charge for again and again, each with a default rate and VAT. Pick one on an invoice or quote line and the description, rate and VAT fill in; you can still change them. Items are deactivated, not deleted, because old invoices name them.
 
 **Can I change an invoice after issuing it?** No. An issued invoice is final, so check the lines and total before you confirm.
@@ -271,6 +273,8 @@ Every invoice your tenants receive: the monthly rent invoices from the bill run,
 Prices you agree with a tenant before the work: repairs, cleaning, fees. A quote is not an invoice and posts nothing until it is converted.
 
 **How do I make a quote?** Select **New quote**, find the lease, add the lines (item, description, quantity, rate and VAT), set **Valid until**, add any notes and select **Save draft**. A draft can be edited or deleted.
+
+**Can a quote include electricity or water usage?** Yes, the same way as on an invoice. On a quote the figure is only saved if the quote is converted to an invoice.
 
 **How does the tenant get it?** Open the quote and select **Send to tenant**. They get an email with the PDF attached. If the lease has no tenant email it is marked sent, and you download the PDF and send it yourself.
 

@@ -107,6 +107,31 @@ export class InvoicesController {
     return this.invoices.remindArrears(tenantId);
   }
 
+  /**
+   * The meters on a lease's unit with their last reading, for capturing a
+   * reading on a new invoice or quote. Billing area, so staff who invoice do
+   * not also need the Utilities switch.
+   */
+  @Get('lease-meters/:leaseId')
+  leaseMeters(@Param('leaseId', ParseUUIDPipe) leaseId: string) {
+    return this.tenant.getManager().query(
+      `SELECT m.id, m.kind, m.label, m.serial, m.metered, m.unit_of_measure AS uom, m.multiplier::float8 AS multiplier,
+              last.reading_date AS "lastDate", last.reading AS "lastReading", last.tariff_rate AS "lastTariff",
+              last.cost AS "lastCost", (last.invoice_id IS NULL AND last.reading_date IS NOT NULL) AS "lastUnbilled"
+         FROM leases l
+         JOIN utility_meters m ON m.unit_id = l.unit_id AND m.status = 'active' AND m.deleted_at IS NULL
+         LEFT JOIN LATERAL (
+           SELECT r.reading_date::text AS reading_date, r.reading::float8 AS reading, r.tariff_rate::float8 AS tariff_rate,
+                  r.cost::float8 AS cost, r.invoice_id
+             FROM utility_readings r
+            WHERE r.meter_id = m.id AND r.deleted_at IS NULL
+            ORDER BY r.reading_date DESC LIMIT 1) last ON true
+        WHERE l.id = $1
+        ORDER BY m.kind`,
+      [leaseId],
+    );
+  }
+
   /** A once-off invoice. Issued at once: posted, numbered and emailed. */
   @Post()
   async create(@Body() body: CreateOnceOffInput) {

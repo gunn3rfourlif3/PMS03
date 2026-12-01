@@ -73,19 +73,22 @@ export class QuotesService {
   }
 
   /** Check and price the lines; VAT only for a registered agency. */
-  private async price(input: QuoteInput) {
+  private async price(input: QuoteInput, leaseId: string) {
     const checked = checkOnceOffLines(input?.lines);
     if ('error' in checked) throw new BadRequestException(checked.error);
+    // A reading on a quote is priced now and captured only when the quote is
+    // converted: until then the tenant has not agreed to be billed for it.
+    const lines = await this.invoices.priceReadings(checked.lines, leaseId);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(input?.validUntil ?? '')) || Number.isNaN(Date.parse(`${input.validUntil}T00:00:00Z`))) {
       throw new BadRequestException('Choose the date the quote is valid until.');
     }
     if (input.validUntil < saToday()) throw new BadRequestException('"Valid until" cannot be before today.');
-    const wantsVat = checked.lines.some((l) => l.vatType === 'standard');
+    const wantsVat = lines.some((l) => l.vatType === 'standard');
     const vat = wantsVat ? await this.vatSettings.get() : null;
     if (wantsVat && !vat?.registered) {
       throw new BadRequestException('VAT can only be charged once your agency is VAT-registered (Settings → VAT).');
     }
-    return buildOnceOffInvoice(checked.lines, wantsVat ? this.tax : null, { vatNumber: vat?.number });
+    return buildOnceOffInvoice(lines, wantsVat ? this.tax : null, { vatNumber: vat?.number });
   }
 
   private async lease(leaseId: string): Promise<{ id: string; tenantId: string | null }> {
@@ -98,7 +101,7 @@ export class QuotesService {
 
   async create(input: QuoteInput) {
     const lease = await this.lease(input?.leaseId);
-    const priced = await this.price(input);
+    const priced = await this.price(input, lease.id);
     const vendorId = this.tenant.vendorId ?? '';
     const number = await nextQuoteNumber(this.tenant.getManager(), vendorId);
     const [row] = await this.tenant.getManager().query(
@@ -116,7 +119,7 @@ export class QuotesService {
     const q = await this.get(id);
     if (q.status !== 'draft') throw new BadRequestException('Only a draft quote can be changed. Copy it into a new quote instead.');
     const lease = await this.lease(input?.leaseId ?? q.leaseId);
-    const priced = await this.price(input);
+    const priced = await this.price(input, lease.id);
     await this.tenant.getManager().query(
       `UPDATE quotes SET lease_id = $2, tenant_id = $3, valid_until = $4, line_items = $5::jsonb,
               subtotal = $6, tax = $7, total = $8, notes = $9, updated_at = now()
@@ -173,7 +176,7 @@ export class QuotesService {
     if (q.status === 'declined') throw new BadRequestException('A declined quote cannot be invoiced. Mark it accepted first if the tenant changed their mind.');
     const lines = ((typeof q.lines === 'string' ? JSON.parse(q.lines) : q.lines) as InvoiceLineItem[])
       .filter((l) => l.kind !== 'tax')
-      .map((l) => ({ itemCode: l.itemCode, description: l.description, quantity: Number(l.quantity ?? 1), rate: Number(l.rate ?? l.amount), vatType: l.vatType ?? 'none' }));
+      .map((l) => ({ itemCode: l.itemCode, description: l.description, quantity: Number(l.quantity ?? 1), rate: Number(l.rate ?? l.amount), vatType: l.vatType ?? 'none', ...(l.reading ? { reading: l.reading } : {}) }));
     const inv = await this.invoices.createOnceOff({ leaseId: q.leaseId, dueDate, lines });
     await this.tenant.getManager().query(
       `UPDATE quotes SET status = 'invoiced', invoice_id = $2, decided_at = COALESCE(decided_at, now()), updated_at = now() WHERE id = $1`,

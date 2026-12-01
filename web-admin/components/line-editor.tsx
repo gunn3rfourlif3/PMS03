@@ -10,7 +10,9 @@ import type { MessageKey } from '@shared/i18n';
  * description, rate and VAT, all still editable. The API prices the document
  * (invoice-calc.ts); the totals here are a preview at 15%.
  */
-export interface EditLine { itemCode: string; description: string; quantity: string; rate: string; vatType: VatType }
+export interface LineReading { meterId: string; readingDate: string; reading?: number | null; tariffRate?: number | null; cost?: number | null; estimated?: boolean }
+/** `reading` set = a meter reading taken on this document: the API prices it from the meter. */
+export interface EditLine { itemCode: string; description: string; quantity: string; rate: string; vatType: VatType; reading?: LineReading; readingNote?: string }
 export type VatType = 'standard' | 'zero' | 'exempt' | 'none';
 export interface CatalogueItem { id: string; code: string | null; name: string; description: string | null; rate: number; vatType: VatType; active: boolean }
 
@@ -51,13 +53,26 @@ export const toPayload = (lines: EditLine[], vatRegistered: boolean) => lines.ma
   quantity: num(l.quantity),
   rate: num(l.rate),
   vatType: !vatRegistered && l.vatType === 'standard' ? 'none' : l.vatType,
+  ...(l.reading ? { reading: l.reading } : {}),
 }));
 
 /** Stored document lines (API shape) back into editable lines. */
 export const fromStored = (stored: any[]): EditLine[] => (stored ?? []).filter((l) => l.kind !== 'tax').map((l) => ({
   itemCode: l.itemCode ?? '', description: l.description ?? '', quantity: String(l.quantity ?? 1),
   rate: String(l.rate ?? l.amount ?? ''), vatType: (l.vatType ?? 'none') as VatType,
+  ...(l.reading ? { reading: l.reading, readingNote: `${l.reading.readingDate}${l.reading.reading != null ? ` · ${l.reading.reading}` : ''}` } : {}),
 }));
+
+/** What still stops a document being saved, in words staff can act on. Empty = ready. */
+export function lineProblems(lines: EditLine[], t: (k: any, v?: any) => string): string[] {
+  const out: string[] = [];
+  if (lines.length === 0) out.push(t('lines.problem.none'));
+  lines.forEach((l, i) => {
+    if (!l.description.trim()) out.push(t('lines.problem.description', { n: i + 1 }));
+    else if (!(lineNet(l) > 0)) out.push(t('lines.problem.amount', { n: i + 1 }));
+  });
+  return out;
+}
 
 export default function LineEditor({ lines, onChange, items, vatRegistered, max = 30 }: {
   lines: EditLine[]; onChange: (l: EditLine[]) => void; items: CatalogueItem[]; vatRegistered: boolean; max?: number;
@@ -96,9 +111,12 @@ export default function LineEditor({ lines, onChange, items, vatRegistered, max 
                     {items.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.code ? `${x.code} · ${x.name}` : x.name}</option>)}
                   </select>
                 </td>
-                <td className="py-1 pr-2"><input className="input" list="line-descriptions" value={l.description} maxLength={200} placeholder={t('lines.descriptionHint')} aria-label={t('lines.description')} onChange={(e) => set(i, { description: e.target.value })} /></td>
-                <td className="py-1 pr-2"><input className="input text-right tabular-nums" inputMode="decimal" value={l.quantity} aria-label={t('lines.qty')} onChange={(e) => set(i, { quantity: e.target.value })} /></td>
-                <td className="py-1 pr-2"><input className="input text-right tabular-nums" inputMode="decimal" value={l.rate} placeholder="0.00" aria-label={t('lines.rate')} onChange={(e) => set(i, { rate: e.target.value })} /></td>
+                <td className="py-1 pr-2">
+                  <input className="input" list="line-descriptions" value={l.description} maxLength={200} placeholder={t('lines.descriptionHint')} aria-label={t('lines.description')} onChange={(e) => set(i, { description: e.target.value })} />
+                  {l.reading && <div className="mt-1 text-xs text-muted">{t('lines.meterLine', { note: l.readingNote ?? l.reading.readingDate })}</div>}
+                </td>
+                <td className="py-1 pr-2"><input className="input text-right tabular-nums" inputMode="decimal" value={l.quantity} disabled={!!l.reading} title={l.reading ? t('lines.fromMeter') : undefined} aria-label={t('lines.qty')} onChange={(e) => set(i, { quantity: e.target.value })} /></td>
+                <td className="py-1 pr-2"><input className="input text-right tabular-nums" inputMode="decimal" value={l.rate} disabled={!!l.reading} title={l.reading ? t('lines.fromMeter') : undefined} placeholder="0.00" aria-label={t('lines.rate')} onChange={(e) => set(i, { rate: e.target.value })} /></td>
                 <td className="py-1 pr-2">
                   <select className="input" value={l.vatType} aria-label={t('lines.vat')} onChange={(e) => set(i, { vatType: e.target.value as VatType })}>
                     {vatOptions.map((v) => <option key={v} value={v}>{t(`lines.vat.${v}` as MessageKey)}</option>)}

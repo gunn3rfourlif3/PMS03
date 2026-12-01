@@ -34,7 +34,7 @@ describe('once-off invoice and quote lines', () => {
     expect(checkOnceOffLines([{ description: ' ', quantity: 1, rate: 10 }])).toEqual({ error: 'Line 1 needs a description.' });
     expect(checkOnceOffLines([{ description: 'Key', quantity: 1, rate: 0 }])).toEqual({ error: 'Line 1 needs a rate above zero.' });
     expect(checkOnceOffLines([{ description: 'Key', quantity: 0, rate: 5 }])).toEqual({ error: 'Line 1 needs a quantity above zero.' });
-    expect(checkOnceOffLines([{ description: 'Key', quantity: 1, rate: 10.005 }])).toEqual({ error: 'Line 1: use rands and cents for the rate (two decimals at most).' });
+    expect(checkOnceOffLines([{ description: 'Key', quantity: 1, rate: 10.00005 }])).toEqual({ error: 'Line 1: the rate has too many decimals (four at most).' });
     expect('error' in checkOnceOffLines(Array.from({ length: 31 }, () => ({ description: 'x', quantity: 1, rate: 1 })))).toBe(true);
   });
 
@@ -57,6 +57,19 @@ describe('once-off invoice and quote lines', () => {
     const clean = lineItems.find((l) => l.itemCode === 'CLEAN')!;
     expect(clean).toMatchObject({ amount: 300, quantity: 2, rate: 150, vatType: 'standard', vatable: true });
     expect(lineItems.find((l) => l.kind === 'tax')!.vatNumber).toBe('4123456789');
+  });
+
+  it('accepts a tariff to four decimals and carries a meter reading through', () => {
+    const r = checkOnceOffLines([{ description: 'Electricity', quantity: 420, rate: '3.9512', vatType: 'none',
+      reading: { meterId: '11111111-1111-4111-8111-111111111111', readingDate: '2026-11-30', reading: '12765', tariffRate: '3.9512' } }]);
+    expect('lines' in r && r.lines[0]).toMatchObject({ rate: 3.9512, reading: { reading: 12765, tariffRate: 3.9512, cost: null, estimated: false } });
+    const { lineItems } = buildOnceOffInvoice((r as any).lines, null);
+    expect(lineItems[0]).toMatchObject({ amount: 1659.5, reading: { meterId: '11111111-1111-4111-8111-111111111111' } });
+  });
+
+  it('refuses an incomplete meter reading', () => {
+    expect(checkOnceOffLines([{ description: 'Water', quantity: 1, rate: 5, reading: { meterId: 'x', readingDate: '2026-11-30' } }]))
+      .toEqual({ error: 'Line 1: the meter reading is incomplete.' });
   });
 
   it('drops a standard line to no VAT without a tax profile', () => {

@@ -138,7 +138,14 @@ export class UtilitiesService {
     return rows[0] ?? null;
   }
 
-  async captureReading(input: CaptureReadingInput, capturedByUserId?: string): Promise<UtilityReading> {
+  /**
+   * Everything a reading would be, without saving it: the meter, the reading
+   * before it, the consumption and the cost. The same checks as capturing —
+   * used by invoices and quotes to price a reading before it is captured.
+   */
+  async previewReading(input: CaptureReadingInput): Promise<{
+    meter: UtilityMeter; previous: UtilityReading | null; consumption: number | null; cost: number | null;
+  }> {
     const meters = this.tenant.getRepository(UtilityMeter);
     const meter = await meters.findOne({ where: { id: input.meterId } });
     if (!meter) throw new NotFoundException('Meter not found');
@@ -181,6 +188,13 @@ export class UtilitiesService {
     if (!meter.metered && (cost === null || cost === undefined)) {
       throw new BadRequestException('An unmetered service needs the cost for the period');
     }
+    return { meter, previous: prev, consumption: result.consumption, cost };
+  }
+
+  async captureReading(input: CaptureReadingInput, capturedByUserId?: string): Promise<UtilityReading> {
+    const { meter, consumption: c, cost } = await this.previewReading(input);
+    const result = { consumption: c };
+    const readings = this.tenant.getRepository(UtilityReading);
 
     return readings.save(
       readings.create({

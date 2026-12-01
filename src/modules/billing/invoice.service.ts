@@ -6,7 +6,8 @@ import { TAX_PROFILE } from '@providers/policy/policy.module';
 import { TaxProfile } from '@providers/policy/policy.interfaces';
 import { NotificationsService } from '@modules/notifications/notifications.service';
 import { Invoice, InvoiceKind, InvoiceLineItem } from './invoice.entity';
-import { buildOnceOffInvoice, buildRentInvoice, checkOnceOffLines } from './invoice-calc';
+import { buildOnceOffInvoice, buildRentInvoice, ChargeLineInput, checkOnceOffLines } from './invoice-calc';
+import { UtilitiesService } from '@modules/utilities/utilities.service';
 import { nextInvoiceNumber } from './invoice-number';
 import { payerReference } from '@providers/payment/stitch-refs';
 import { invoiceOutstanding, OWING_INVOICE_STATUSES } from '@common/database/invoice-outstanding';
@@ -45,6 +46,7 @@ export class InvoiceService {
     private readonly notifications: NotificationsService,
     @Inject(TAX_PROFILE) private readonly tax: TaxProfile,
     private readonly vatSettings: VatSettingsService,
+    private readonly utilities: UtilitiesService,
   ) {}
 
   async generateRentInvoice(input: GenerateRentInvoiceInput): Promise<Invoice> {
@@ -123,13 +125,14 @@ export class InvoiceService {
       [input.leaseId],
     );
     if (!lease) throw new NotFoundException('Lease not found');
+    const lines = await this.priceReadings(checked.lines, lease.id);
 
-    const wantsVat = checked.lines.some((l) => l.vatType === 'standard');
+    const wantsVat = lines.some((l) => l.vatType === 'standard');
     const vatSettings = wantsVat ? await this.vatSettings.get() : null;
     if (wantsVat && !vatSettings?.registered) {
       throw new BadRequestException('VAT can only be charged once your agency is VAT-registered (Settings → VAT).');
     }
-    const { lineItems, total } = buildOnceOffInvoice(checked.lines, wantsVat ? this.tax : null, { vatNumber: vatSettings?.number });
+    const { lineItems, total } = buildOnceOffInvoice(lines, wantsVat ? this.tax : null, { vatNumber: vatSettings?.number });
 
     const [ar, income, vat] = await Promise.all([
       this.accounting.resolveAccount('ACCOUNTS_RECEIVABLE'),
@@ -139,7 +142,7 @@ export class InvoiceService {
     const taxLine = lineItems.find((li) => li.kind === 'tax');
     const net = Math.round((total - (taxLine?.amount ?? 0)) * 100) / 100;
 
-    return this.issue({
+    const saved = await this.issue({
       kind: 'once_off',
       leaseId: lease.id,
       tenantId: lease.tenantId ?? undefined,
@@ -153,6 +156,55 @@ export class InvoiceService {
         ...(taxLine ? [{ accountId: vat.id, credit: taxLine.amount }] : []),
       ],
     });
+
+    // Meter readings taken on the invoice are captured now, in the same
+    // transaction, and marked as billed by it — the monthly run skips them.
+    const userId = this.tenant.get()?.userId ?? undefined;
+    for (const l of lines) {
+      if (!l.reading) continue;
+      const r = await this.utilities.captureReading({ ...l.reading }, userId);
+      await this.tenant.getManager().query(
+        `UPDATE utility_readings SET invoice_id = $1, updated_at = now() WHERE id = $2`, [saved.id, r.id],
+      );
+    }
+    return saved;
+  }
+
+  /**
+   * Lines that carry a meter reading are priced from the meter, not from what
+   * the browser sent: quantity = consumption since the previous reading, rate =
+   * the tariff (or, for an unmetered service, 1 × the period's cost). The meter
+   * must be on the lease's own unit, and appear once per document.
+   */
+  async priceReadings(lines: ChargeLineInput[], leaseId: string): Promise<ChargeLineInput[]> {
+    if (!lines.some((l) => l.reading)) return lines;
+    const [lease] = await this.tenant.getManager().query(`SELECT unit_id AS "unitId" FROM leases WHERE id = $1`, [leaseId]);
+    const seen = new Set<string>();
+    const out: ChargeLineInput[] = [];
+    for (const [i, l] of lines.entries()) {
+      if (!l.reading) { out.push(l); continue; }
+      const n = i + 1;
+      if (seen.has(l.reading.meterId)) throw new BadRequestException(`Line ${n}: that meter is already read on this document.`);
+      seen.add(l.reading.meterId);
+      const p = await this.utilities.previewReading(l.reading);
+      if (p.meter.unitId !== lease?.unitId) throw new BadRequestException(`Line ${n}: that meter is not on this lease's unit.`);
+      if (p.meter.metered) {
+        if (p.consumption === null) throw new BadRequestException(`Line ${n}: this is the meter's first reading, so there is no usage to bill yet. Capture it under Utilities as the starting reading.`);
+        if (!(p.consumption > 0)) throw new BadRequestException(`Line ${n}: no usage since the last reading.`);
+        const tariff = Number(l.reading.tariffRate);
+        if (Number.isFinite(tariff) && tariff > 0) {
+          out.push({ ...l, quantity: Math.round(p.consumption * 1000) / 1000, rate: Math.round(tariff * 10000) / 10000 });
+        } else if (p.cost && p.cost > 0) {
+          out.push({ ...l, quantity: 1, rate: p.cost });
+        } else {
+          throw new BadRequestException(`Line ${n}: enter the tariff (rand per unit) or the cost for the period.`);
+        }
+      } else {
+        if (!(p.cost && p.cost > 0)) throw new BadRequestException(`Line ${n}: enter the cost for the period.`);
+        out.push({ ...l, quantity: 1, rate: p.cost });
+      }
+    }
+    return out;
   }
 
   /**

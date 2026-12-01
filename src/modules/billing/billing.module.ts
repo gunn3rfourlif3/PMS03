@@ -24,6 +24,7 @@ import { AccountingModule } from '@modules/accounting/accounting.module';
 import { NotificationsModule } from '@modules/notifications/notifications.module';
 import { PaymentModule } from '@providers/payment/payment.module';
 import { SubscriptionsModule } from '@modules/subscriptions/subscriptions.module';
+import { UtilitiesModule } from '@modules/utilities/utilities.module';
 import { QUEUE_BILLING } from '@common/queue/queue.constants';
 
 @Module({
@@ -34,6 +35,7 @@ import { QUEUE_BILLING } from '@common/queue/queue.constants';
     NotificationsModule,
     PaymentModule,
     SubscriptionsModule,
+    UtilitiesModule,
   ],
   controllers: [BillingController, PaymentController, DepositController, VatSettingsController, InvoicingSettingsController, BankingSettingsController, InvoicesController, QuotesController, InvoiceItemsController],
   providers: [

@@ -7,7 +7,8 @@ import { api, auth } from '@/lib/api';
 import { GlassCard, PageHeader, Button, Field, ConfirmModal } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
 import LeasePicker from '@/components/lease-picker';
-import LineEditor, { blankLine, CatalogueItem, EditLine, LineTotals, linesComplete, previewTotals, toPayload } from '@/components/line-editor';
+import UtilityReadings from '@/components/utility-readings';
+import LineEditor, { blankLine, CatalogueItem, EditLine, LineTotals, lineProblems, linesComplete, previewTotals, toPayload } from '@/components/line-editor';
 
 /** Today + n days, in South Africa, as YYYY-MM-DD. */
 const saDate = (plusDays = 0) => new Date(Date.now() + 2 * 3600 * 1000 + plusDays * 86400000).toISOString().slice(0, 10);
@@ -29,6 +30,7 @@ export default function NewInvoicePage() {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [tried, setTried] = useState(false);
 
   useEffect(() => {
     if (!auth.get()) { router.replace('/login'); return; }
@@ -45,6 +47,13 @@ export default function NewInvoicePage() {
   if (!ready) return null;
   const { total } = previewTotals(lines, vatRegistered);
   const complete = !!lease && linesComplete(lines) && !!dueDate;
+  // Why it would not issue, said next to the button (it used to sit greyed
+  // out with no reason given, which read as "saving does nothing").
+  const problems = [
+    ...(!lease ? [t('lines.problem.lease')] : []),
+    ...lineProblems(lines, t),
+    ...(!dueDate ? [t('lines.problem.dueDate')] : []),
+  ];
 
   const issue = async () => {
     setBusy(true); setErr('');
@@ -65,6 +74,15 @@ export default function NewInvoicePage() {
         <LeasePicker value={lease} onChange={setLease} />
       </GlassCard>
 
+      {lease && (
+        <GlassCard className="mb-4">
+          <div className="mb-1 font-heading text-base font-bold text-ink">{t('readings.title')}</div>
+          <p className="mb-3 text-xs text-muted">{t('readings.blurbInvoice')}</p>
+          <UtilityReadings leaseId={lease.id} lines={lines} vatRegistered={vatRegistered}
+            onAdd={(l) => setLines([...lines.filter((x) => x.description.trim() || x.rate.trim()), l])} />
+        </GlassCard>
+      )}
+
       <GlassCard className="mb-4">
         <div className="mb-3 flex items-center justify-between gap-3">
           <div className="font-heading text-base font-bold text-ink">{t('invoices.form.lines')}</div>
@@ -82,8 +100,12 @@ export default function NewInvoicePage() {
 
       <div className="flex justify-end gap-2">
         <Link href="/invoices"><Button variant="ghost">{t('common.cancel')}</Button></Link>
-        <Button disabled={!complete} onClick={() => setConfirm(true)}>{t('invoices.form.issue')}</Button>
+        <Button onClick={() => { setTried(true); setErr(''); if (complete) setConfirm(true); }}>{t('invoices.form.issue')}</Button>
       </div>
+      {tried && problems.length > 0 && (
+        <ul className="mt-3 list-disc rounded-xl bg-dangerbg py-2 pl-8 pr-3 text-sm text-danger">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
+      )}
+      {err && <div className="mt-3 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger" role="alert">{err}</div>}
 
       <ConfirmModal open={confirm} onClose={() => setConfirm(false)} onConfirm={issue} loading={busy}
         title={t('invoices.confirm.title')}

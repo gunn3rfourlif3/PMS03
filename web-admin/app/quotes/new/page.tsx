@@ -7,7 +7,8 @@ import { api, auth } from '@/lib/api';
 import { GlassCard, PageHeader, Button, Field } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
 import LeasePicker from '@/components/lease-picker';
-import LineEditor, { blankLine, CatalogueItem, EditLine, fromStored, LineTotals, linesComplete, toPayload } from '@/components/line-editor';
+import UtilityReadings from '@/components/utility-readings';
+import LineEditor, { blankLine, CatalogueItem, EditLine, fromStored, LineTotals, lineProblems, linesComplete, toPayload } from '@/components/line-editor';
 
 const saDate = (plusDays = 0) => new Date(Date.now() + 2 * 3600 * 1000 + plusDays * 86400000).toISOString().slice(0, 10);
 
@@ -25,6 +26,7 @@ function QuoteForm() {
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [tried, setTried] = useState(false);
 
   useEffect(() => {
     if (!auth.get()) { router.replace('/login'); return; }
@@ -48,6 +50,13 @@ function QuoteForm() {
 
   if (!ready) return null;
   const complete = !!lease && linesComplete(lines) && !!validUntil;
+  // Why it would not save, said next to the button (it used to sit greyed out
+  // with no reason given, which read as "saving does nothing").
+  const problems = [
+    ...(!lease ? [t('lines.problem.lease')] : []),
+    ...lineProblems(lines, t),
+    ...(!validUntil ? [t('lines.problem.validUntil')] : []),
+  ];
 
   const save = async () => {
     setBusy(true); setErr('');
@@ -67,6 +76,15 @@ function QuoteForm() {
         <div className="mb-3 font-heading text-base font-bold text-ink">{t('invoices.form.lease')}</div>
         <LeasePicker value={lease} onChange={setLease} />
       </GlassCard>
+      {lease && (
+        <GlassCard className="mb-4">
+          <div className="mb-1 font-heading text-base font-bold text-ink">{t('readings.title')}</div>
+          <p className="mb-3 text-xs text-muted">{t('readings.blurbQuote')}</p>
+          <UtilityReadings leaseId={lease.id} lines={lines} vatRegistered={vatRegistered}
+            onAdd={(l) => setLines([...lines.filter((x) => x.description.trim() || x.rate.trim()), l])} />
+        </GlassCard>
+      )}
+
       <GlassCard className="mb-4">
         <div className="mb-3 flex items-center justify-between gap-3">
           <div className="font-heading text-base font-bold text-ink">{t('invoices.form.lines')}</div>
@@ -87,8 +105,12 @@ function QuoteForm() {
       </GlassCard>
       <div className="flex justify-end gap-2">
         <Link href="/quotes"><Button variant="ghost">{t('common.cancel')}</Button></Link>
-        <Button disabled={!complete} loading={busy} onClick={save}><Save size={15} /> {t('quotes.saveDraft')}</Button>
+        <Button loading={busy} onClick={() => { setTried(true); setErr(''); if (complete) save(); }}><Save size={15} /> {t('quotes.saveDraft')}</Button>
       </div>
+      {tried && problems.length > 0 && (
+        <ul className="mt-3 list-disc rounded-xl bg-dangerbg py-2 pl-8 pr-3 text-sm text-danger">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
+      )}
+      {err && <div className="mt-3 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger" role="alert">{err}</div>}
     </div>
   );
 }
