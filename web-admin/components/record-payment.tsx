@@ -49,10 +49,14 @@ export default function RecordPaymentModal({
   const [receivedOn, setReceivedOn] = useState(today());
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // A receipt by default; staff untick it for a payment that needs none.
+  const [makeReceipt, setMakeReceipt] = useState(true);
+  const [emailReceipt, setEmailReceipt] = useState(false);
+  const [done, setDone] = useState<{ id: string; number: string; emailed: boolean } | null>(null);
 
   useEffect(() => {
     if (!row) return;
-    setErr(''); setReference(''); setReceivedOn(today()); setMethod('cash');
+    setErr(''); setReference(''); setReceivedOn(today()); setMethod('cash'); setDone(null);
     api.outstandingInvoices(row.lease_id)
       .then((list: Outstanding[]) => {
         setInvoices(list);
@@ -79,13 +83,17 @@ export default function RecordPaymentModal({
     }
     setBusy(true); setErr('');
     try {
-      await api.recordPayment(invoiceId, {
+      const res = await api.recordPayment(invoiceId, {
         amount: value,
         method,
         reference: reference.trim() || undefined,
         receivedOn,
+        receipt: makeReceipt,
+        emailReceipt: makeReceipt && emailReceipt,
       });
-      onRecorded();
+      // With a receipt, stay open to offer it; the caller refreshes on Done.
+      if (res?.receipt) setDone(res.receipt);
+      else onRecorded();
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
 
@@ -94,10 +102,14 @@ export default function RecordPaymentModal({
   return (
     <Modal
       open={!!row}
-      onClose={onClose}
+      onClose={done ? onRecorded : onClose}
       title={row ? t('payment.recordFor', { unit: row.unit }) : ''}
       footer={
-        <div className="flex justify-end gap-2">
+        done ? (
+          <div className="flex justify-end gap-2">
+            <Button variant="primary" onClick={onRecorded}>{t('receipts.done')}</Button>
+          </div>
+        ) : <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
           <Button variant="primary" onClick={() => void submit()} disabled={busy || !invoiceId}>
             {t('payment.confirm')}
@@ -107,7 +119,13 @@ export default function RecordPaymentModal({
     >
       {err && <div className="mb-3 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err}</div>}
 
-      {invoices.length === 0 ? (
+      {done ? (
+        <div className="flex flex-col gap-3 py-2 text-sm">
+          <p className="font-semibold text-ink">{t('receipts.recordedWith', { number: done.number })}</p>
+          {done.emailed && <p className="text-muted">{t('receipts.emailed')}</p>}
+          <a href={`/receipts/${done.id}`} target="_blank" rel="noreferrer" className="btn btn-ghost self-start">{t('receipts.viewPrint')}</a>
+        </div>
+      ) : invoices.length === 0 ? (
         <p className="py-4 text-sm text-muted">{t('payment.noOutstanding')}</p>
       ) : (
         <div className="flex flex-col gap-3">
@@ -175,6 +193,20 @@ export default function RecordPaymentModal({
 
           {/* Said out loud at the moment of recording, not buried in a policy:
               this is the entry with no second source of evidence. */}
+          <div className="flex flex-col gap-2 rounded-xl border border-line px-4 py-3 text-sm">
+            <label className="flex items-center gap-2 font-semibold text-ink">
+              <input type="checkbox" checked={makeReceipt} onChange={(e) => setMakeReceipt(e.target.checked)} />
+              {t('receipts.generate')}
+            </label>
+            {makeReceipt && (
+              <label className="flex items-center gap-2 pl-6 text-muted">
+                <input type="checkbox" checked={emailReceipt} onChange={(e) => setEmailReceipt(e.target.checked)} />
+                {t('receipts.emailToTenant')}
+              </label>
+            )}
+            {!makeReceipt && <p className="pl-6 text-xs text-muted">{t('receipts.later')}</p>}
+          </div>
+
           {method === 'cash' && (
             <p className="text-xs text-muted">{t('payment.cashWarning')}</p>
           )}

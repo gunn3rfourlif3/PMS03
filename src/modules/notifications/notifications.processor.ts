@@ -21,6 +21,7 @@ import { Notification } from './notification.entity';
 import { NotificationPreference } from './notification-preference.entity';
 import { NotifyInput } from './notifications.service';
 import { loadInvoiceDocument, loadQuoteDocument, renderInvoiceHtml } from '@modules/billing/invoice-document';
+import { loadReceiptDocument, renderReceiptHtml } from '@modules/billing/receipt-document';
 import { htmlToPdf } from '@common/pdf/html-to-pdf';
 
 /**
@@ -123,6 +124,8 @@ export class NotificationsProcessor extends WorkerHost {
   private async invoicePdf(job: Job, input: NotifyInput): Promise<Array<{ filename: string; content: Buffer; contentType: string }> | undefined> {
     const invoiceId = typeof input.payload?.invoiceId === 'string' ? input.payload.invoiceId : '';
     const quoteId = typeof input.payload?.quoteId === 'string' ? input.payload.quoteId : '';
+    const receiptId = typeof input.payload?.receiptId === 'string' ? input.payload.receiptId : '';
+    if (receiptId) return this.receiptPdf(job, receiptId);
     if (!invoiceId && !quoteId) return undefined;
     const doc = invoiceId
       ? await loadInvoiceDocument(this.tenant.getManager(), invoiceId)
@@ -138,6 +141,24 @@ export class NotificationsProcessor extends WorkerHost {
       return [{ filename: `${doc.number || (quoteId ? 'quote' : 'invoice')}.pdf`, content, contentType: 'application/pdf' }];
     } catch (e: any) {
       this.logger.error(`PDF failed for ${invoiceId || quoteId}: ${e?.message ?? e}`);
+      return undefined;
+    }
+  }
+
+  /** Same retry rule as the invoice PDF: wait for the row, else send without. */
+  private async receiptPdf(job: Job, receiptId: string): Promise<Array<{ filename: string; content: Buffer; contentType: string }> | undefined> {
+    const doc = await loadReceiptDocument(this.tenant.getManager(), receiptId);
+    if (!doc) {
+      const last = job.attemptsMade + 1 >= (job.opts?.attempts ?? 1);
+      if (!last) throw new Error(`Receipt ${receiptId} not visible yet; retrying for its PDF`);
+      this.logger.warn(`Receipt ${receiptId} not found; emailing without the PDF`);
+      return undefined;
+    }
+    try {
+      const content = await htmlToPdf(renderReceiptHtml(doc));
+      return [{ filename: `${doc.number || 'receipt'}.pdf`, content, contentType: 'application/pdf' }];
+    } catch (e: any) {
+      this.logger.error(`PDF failed for receipt ${receiptId}: ${e?.message ?? e}`);
       return undefined;
     }
   }

@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FileText, Check, X } from 'lucide-react';
+import Link from 'next/link';
+import { FileText, Check, X, ReceiptText } from 'lucide-react';
 import { api, auth, thumbUrl } from '@/lib/api';
 import { GlassCard, PageHeader, Button, Field, Badge, EmptyState, Modal, BentoTile } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
@@ -64,7 +65,8 @@ export default function PaymentsPage() {
 
   return (
     <div>
-      <PageHeader title={t('payments.title')} subtitle={t('payments.subtitle')} />
+      <PageHeader title={t('payments.title')} subtitle={t('payments.subtitle')}
+        action={<Link href="/receipts"><Button variant="ghost"><ReceiptText size={15} /> {t('receipts.title')}</Button></Link>} />
 
       <div className="mb-4 grid grid-cols-3 gap-3">
         <BentoTile tone="amber" value={String(pending)} label={t('payments.tile.awaiting')} />

@@ -8,7 +8,7 @@ import { EmailBrand } from '@common/email/email-brand';
  * identifiers referenced by domain events.
  */
 export type TemplateKey =
-  | 'RENT_INVOICE_ISSUED' | 'INVOICE_ISSUED' | 'ARREARS_REMINDER' | 'QUOTE_SENT' | 'PAYMENT_RECEIVED' | 'RENT_OVERDUE'
+  | 'RENT_INVOICE_ISSUED' | 'INVOICE_ISSUED' | 'ARREARS_REMINDER' | 'QUOTE_SENT' | 'RECEIPT_ISSUED' | 'PAYMENT_RECEIVED' | 'RENT_OVERDUE'
   | 'DEBIT_ORDER_STOPPED' | 'DEBIT_ORDER_STOPPED_AGENCY';
 
 export interface Template {
@@ -225,6 +225,12 @@ export const TEMPLATES: Record<TemplateKey, Template> = {
       urlKey: 'invoiceUrl',
     },
     buildEmail: (p, brand) => rentInvoiceEmail({ ...p, kind: 'once_off' }, brand),
+  },
+  RECEIPT_ISSUED: {
+    key: 'RECEIPT_ISSUED',
+    defaultChannels: ['email'],
+    subject: 'Receipt {{number}}',
+    body: 'Hi {{name}}, thank you for your payment of {{currency}} {{amount}} received on {{receivedOn}}. Your receipt {{number}} is attached.',
   },
   PAYMENT_RECEIVED: {
     key: 'PAYMENT_RECEIVED',

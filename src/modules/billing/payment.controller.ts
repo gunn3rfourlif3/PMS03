@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Get, Logger, Param, Post, Req, U
 import type { RawBodyRequest } from '@nestjs/common';
 import type { Request } from 'express';
 import { PaymentService } from './payment.service';
+import { ReceiptsService } from './receipts.service';
 import { JwtAuthGuard } from '@modules/auth/jwt-auth.guard';
 import { RolesGuard } from '@modules/auth/roles.guard';
 import { Roles } from '@modules/auth/roles.decorator';
@@ -16,7 +17,7 @@ import { parseStitchWebhook, parseStitchRefundWebhook, isRefundWebhook } from '@
 
 @Controller('payments')
 export class PaymentController {
-  constructor(private readonly payments: PaymentService) {}
+  constructor(private readonly payments: PaymentService, private readonly receipts: ReceiptsService) {}
 
   /**
    * The unpaid invoices on a lease, for the staff member about to record a
@@ -49,10 +50,10 @@ export class PaymentController {
   @Roles('vendor_owner', 'property_manager')
   @RequiresCapability('manualPayments')
   @Post('invoices/:invoiceId/record')
-  record(
+  async record(
     @Param('invoiceId') invoiceId: string,
     @CurrentTenant() p: { userId: string },
-    @Body() body: { amount: number; method?: PaymentMethod; reference?: string; receivedOn?: string },
+    @Body() body: { amount: number; method?: PaymentMethod; reference?: string; receivedOn?: string; receipt?: boolean; emailReceipt?: boolean },
   ) {
     const amount = Number(body?.amount);
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -65,12 +66,18 @@ export class PaymentController {
     if (receivedOn && Number.isNaN(receivedOn.getTime())) {
       throw new BadRequestException('receivedOn is not a date');
     }
-    return this.payments.recordManual(invoiceId, amount, {
+    const result = await this.payments.recordManual(invoiceId, amount, {
       reference: body?.reference,
       method,
       confirmedBy: p.userId,
       receivedOn,
     });
+    // Optional receipt in the same step; it can also be made later from the
+    // Receipts page, so declining here loses nothing.
+    if (!body?.receipt) return result;
+    const r = await this.receipts.fromPayment(result.paymentId);
+    const emailed = body.emailReceipt ? (await this.receipts.send(r.id)).emailed : false;
+    return { ...result, receipt: { id: r.id, number: r.number, emailed } };
   }
 
   /** Tenant initiates payment for an invoice; returns a gateway redirect/ref. */

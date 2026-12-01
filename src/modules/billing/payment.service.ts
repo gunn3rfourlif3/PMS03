@@ -180,7 +180,8 @@ export class PaymentService {
     await invoices.save(invoice);
 
     payment.status = 'succeeded';
-    payment.receivedAt = new Date();
+    // Keep the date staff gave: the receipt prints it.
+    payment.receivedAt = opts?.receivedOn ?? payment.receivedAt ?? new Date();
     payment.ledgerTxnId = txnId;
     await payments.save(payment);
 

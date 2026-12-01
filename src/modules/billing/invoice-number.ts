@@ -75,3 +75,16 @@ export async function nextQuoteNumber(manager: EntityManager, vendorId: string, 
   );
   return `${prefix}-Q-${year}-${String(row.last).padStart(6, '0')}`;
 }
+
+/** Next receipt number, `<PREFIX>-R-<YEAR>-<000001>`; gapless like the others. */
+export async function nextReceiptNumber(manager: EntityManager, vendorId: string, at: Date = new Date()): Promise<string> {
+  const prefix = await invoicePrefix(manager, vendorId);
+  const year = saYear(at);
+  const [row] = await manager.query(
+    `INSERT INTO receipt_counters (vendor_id, year, last) VALUES ($1, $2, 1)
+     ON CONFLICT (vendor_id, year) DO UPDATE SET last = receipt_counters.last + 1, updated_at = now()
+     RETURNING last`,
+    [vendorId, year],
+  );
+  return `${prefix}-R-${year}-${String(row.last).padStart(6, '0')}`;
+}

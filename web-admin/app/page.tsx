@@ -262,11 +262,11 @@ export default function Dashboard() {
         <div
           role="status"
           aria-live="polite"
-          className="mb-3.5 rounded-xl border border-line px-4 py-3 text-sm"
+          className="dash-status mb-3.5 rounded-xl border border-line px-4 py-3 text-sm"
           style={{ background: 'color-mix(in srgb, var(--brand) 8%, transparent)' }}
         >
           <span className="text-ink">{t('dashboard.loading', { month: periodLabel })}</span>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: 'color-mix(in srgb, var(--ink) 10%, transparent)' }}>
+          <div className="dash-track mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: 'color-mix(in srgb, var(--ink) 10%, transparent)' }}>
             <div className="bar-indeterminate h-full w-2/5 rounded-full bg-brand" />
           </div>
         </div>
@@ -276,7 +276,7 @@ export default function Dashboard() {
         <div
           role="status"
           aria-live="polite"
-          className="mb-3.5 rounded-xl border border-line px-4 py-3 text-sm"
+          className="dash-status mb-3.5 rounded-xl border border-line px-4 py-3 text-sm"
           style={{ background: 'color-mix(in srgb, var(--brand) 8%, transparent)' }}
         >
           <div className="flex items-center justify-between gap-3">
@@ -292,7 +292,7 @@ export default function Dashboard() {
             )}
           </div>
           {run.state === 'running' && (
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: 'color-mix(in srgb, var(--ink) 10%, transparent)' }}>
+            <div className="dash-track mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: 'color-mix(in srgb, var(--ink) 10%, transparent)' }}>
               <div
                 className="h-full rounded-full bg-brand transition-[width] duration-500"
                 style={{ width: `${run.total ? Math.min(100, Math.round((run.done / run.total) * 100)) : 0}%` }}

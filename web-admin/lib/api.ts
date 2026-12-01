@@ -310,7 +310,7 @@ export const api = {
   outstandingInvoices: (leaseId: string) => req(`/payments/leases/${leaseId}/outstanding`),
   recordPayment: (
     invoiceId: string,
-    body: { amount: number; method: 'cash' | 'eft'; reference?: string; receivedOn?: string },
+    body: { amount: number; method: 'cash' | 'eft'; reference?: string; receivedOn?: string; receipt?: boolean; emailReceipt?: boolean },
   ) => req(`/payments/invoices/${invoiceId}/record`, { method: 'POST', body: JSON.stringify(body) }),
   listProperties: () => req('/properties'),
   createProperty: (b: any) => req('/properties', { method: 'POST', body: JSON.stringify(b) }),
@@ -590,6 +590,17 @@ export const api = {
     return req(`/quotes?${p.toString()}`);
   },
   quote: (id: string) => req(`/quotes/${id}`),
+  receipts: (q: { q?: string; limit?: number; offset?: number }) => {
+    const p = new URLSearchParams();
+    if (q.q) p.set('q', q.q);
+    p.set('limit', String(q.limit ?? 50)); p.set('offset', String(q.offset ?? 0));
+    return req(`/receipts?${p.toString()}`);
+  },
+  unreceiptedPayments: () => req('/receipts/unreceipted'),
+  receipt: (id: string) => req(`/receipts/${id}`),
+  createReceipt: (b: any) => req('/receipts', { method: 'POST', body: JSON.stringify(b) }),
+  receiptFromPayment: (paymentId: string, email = false) => req(`/receipts/from-payment/${paymentId}`, { method: 'POST', body: JSON.stringify({ email }) }),
+  sendReceipt: (id: string) => req(`/receipts/${id}/send`, { method: 'POST' }),
   createQuote: (b: any) => req('/quotes', { method: 'POST', body: JSON.stringify(b) }),
   updateQuote: (id: string, b: any) => req(`/quotes/${id}`, { method: 'PUT', body: JSON.stringify(b) }),
   deleteQuote: (id: string) => req(`/quotes/${id}`, { method: 'DELETE' }),
