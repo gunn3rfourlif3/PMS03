@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 import { PAYMENT_PROVIDER } from '@providers/payment/payment-provider.interface';
 import type { PaymentProvider } from '@providers/payment/payment-provider.interface';
 import { SubscriptionInvoice } from './subscription-invoice.entity';
+import { TenantContextService } from '@common/tenancy/tenant-context.service';
 import { payToReference } from '@common/config/pay-to';
 import { belowMinimum, effectivePrice, MIN_BILLABLE_UNITS } from './subscription-calc';
 
@@ -19,6 +20,7 @@ export class SubscriptionBillingService {
   private readonly log = new Logger('SubscriptionBilling');
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
+    private readonly tenant: TenantContextService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
   ) {}
 
@@ -99,7 +101,12 @@ export class SubscriptionBillingService {
 
   // ── Agency-facing ──
   async listForVendor(vendorId: string): Promise<unknown[]> {
-    const rows = await this.ds.query(
+    // The RLS-scoped manager, not the raw DataSource. `vendors` is RLS'd on
+    // `id = current_setting('app.current_vendor_id')`, which the interceptor
+    // sets on the request transaction and nowhere else — so on a pooled
+    // connection this INNER JOIN matched nothing and every agency's billing
+    // page came back empty, with no error to notice.
+    const rows = await this.tenant.getManager().query(
       `SELECT si.id, si.period, si.tier, si.unit_count AS "unitCount", si.amount, si.status,
               si.due_date AS "dueDate", si.paid_at AS "paidAt", v.slug AS "agencySlug"
        FROM subscription_invoices si
