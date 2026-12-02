@@ -7,6 +7,7 @@ import { api, auth } from '@/lib/api';
 import { GlassCard, PageHeader, Button, Field, ConfirmModal } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
 import LeasePicker from '@/components/lease-picker';
+import BillToModal from '@/components/bill-to-modal';
 import UtilityReadings from '@/components/utility-readings';
 import LineEditor, { blankLine, CatalogueItem, EditLine, LineTotals, lineProblems, linesComplete, previewTotals, toPayload } from '@/components/line-editor';
 
@@ -24,6 +25,7 @@ export default function NewInvoicePage() {
   const [ready, setReady] = useState(false);
   const [lease, setLease] = useState<any | null>(null);
   const [vatRegistered, setVatRegistered] = useState(false);
+  const [billFor, setBillFor] = useState<string | null>(null);
   const [items, setItems] = useState<CatalogueItem[]>([]);
   const [lines, setLines] = useState<EditLine[]>([blankLine(false)]);
   const [dueDate, setDueDate] = useState(saDate(7));
@@ -95,8 +97,17 @@ export default function NewInvoicePage() {
           </Field>
           <div className="self-end"><LineTotals lines={lines} vatRegistered={vatRegistered} /></div>
         </div>
+        {/* SARS: a tax invoice over R5,000 must carry the recipient's address
+            (and VAT number, if registered). Warned, not blocked. */}
+        {lease && !lease.hasBillAddress && vatRegistered && total > 5000 && lines.some((l) => l.vatType === 'standard') && (
+          <div className="mt-4 rounded-xl border px-4 py-3 text-sm" style={{ borderColor: '#E6C9B8', background: '#FCF1EA', color: '#7A3B12' }}>
+            {t('billTo.warnInvoice')}{' '}
+            <button type="button" className="font-semibold underline" onClick={() => setBillFor(lease.id)}>{t('billTo.add')}</button>
+          </div>
+        )}
         <p className="mt-4 text-xs text-muted">{t('invoices.form.ownerNote')}</p>
       </GlassCard>
+      <BillToModal leaseId={billFor} onClose={() => setBillFor(null)} onSaved={() => setLease((l: any) => (l ? { ...l, hasBillAddress: true } : l))} />
 
       <div className="flex justify-end gap-2">
         <Link href="/invoices"><Button variant="ghost">{t('common.cancel')}</Button></Link>

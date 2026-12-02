@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useState, Fragment } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, UserPlus, FileText, Copy, Check, ExternalLink, Printer, X } from 'lucide-react';
+import { CalendarClock, UserPlus, FileText, Copy, Check, ExternalLink, Printer, X, Building2 } from 'lucide-react';
+import BillToModal from '@/components/bill-to-modal';
 import { api, auth } from '@/lib/api';
 import { GlassCard, PageHeader, Button, Field, Badge, EmptyState, Modal, BentoTile } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
@@ -26,6 +27,7 @@ export default function LeasesPage() {
   const [offset, setOffset] = useState(0);
   const PAGE = 50;
   const [editing, setEditing] = useState<string | null>(null);
+  const [billFor, setBillFor] = useState<string | null>(null);
   const [pct, setPct] = useState('8');
   const [months, setMonths] = useState('12');
   const [err, setErr] = useState('');
@@ -254,7 +256,10 @@ export default function LeasesPage() {
                         );
                       })()}
                     </td>
-                    <td className="px-5 py-3"><Button variant="ghost" onClick={() => startRenew(l)}><CalendarClock size={15} /> {t('leases.renew')}</Button></td>
+                    <td className="px-5 py-3"><div className="flex gap-2">
+                      <Button variant="ghost" onClick={() => startRenew(l)}><CalendarClock size={15} /> {t('leases.renew')}</Button>
+                      <Button variant="ghost" onClick={() => setBillFor(l.id)} title={t('billTo.title')}><Building2 size={15} /> {t('billTo.short')}</Button>
+                    </div></td>
                   </tr>
                   {editing === l.id && (
                     <tr className="bg-black/[0.03]">
@@ -278,6 +283,7 @@ export default function LeasesPage() {
         <Pager total={total} limit={PAGE} offset={offset} onChange={setOffset} noun={t('leases.pagerNoun')} />
       </GlassCard>
 
+      <BillToModal leaseId={billFor} onClose={() => setBillFor(null)} />
       <Modal open={showAdd} onClose={() => setShowAdd(false)} title={t('leases.addModalTitle')}
         footer={<>
           <Button variant="ghost" onClick={() => setShowAdd(false)} disabled={addBusy}>{t('common.cancel')}</Button>

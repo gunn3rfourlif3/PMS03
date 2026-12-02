@@ -39,6 +39,8 @@ export interface InvoiceLineItem {
 export class Invoice extends ImmutableTenantEntity {
   /** `MM-2026-000412`: sequential per agency per year (invoice-number.ts). */
   @Column({ type: 'text', nullable: true }) number?: string;
+  /** Addressee copied from the lease at issue: company name, address, VAT no. (bill-to.ts). */
+  @Column('jsonb', { name: 'bill_to', nullable: true }) billTo?: Record<string, string> | null;
   /** 'monthly' = the bill run's rent invoice (one per lease per period); 'once_off' = issued by staff. */
   @Column({ type: 'text', default: 'monthly' }) kind: InvoiceKind;
   @Column('uuid', { name: 'lease_id' }) leaseId: string;

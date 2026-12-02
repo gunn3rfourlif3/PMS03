@@ -6,6 +6,7 @@ import { mergeBranding } from '@modules/branding/branding.types';
 import { dateLabel, periodLabel, zar } from '@modules/notifications/templates';
 import { InvoiceKind, InvoiceLineItem } from './invoice.entity';
 import { BankingSettings, normaliseBanking } from './vat-settings.service';
+import { BillTo, readBillTo } from './bill-to';
 
 /**
  * The invoice as a document: an A4 page in the agency's colours, the same
@@ -37,6 +38,15 @@ export interface InvoiceDocument {
   docType?: 'invoice' | 'quote';
   validUntil?: string;
   notes?: string | null;
+  /** Company addressee (name, address, VAT no.) — the invoice's snapshot, or the lease's for a quote. */
+  billTo?: BillTo | null;
+  /** Registered name and address from Settings → VAT, printed on a tax invoice. */
+  legal?: { name?: string; address?: string };
+}
+
+function readLegal(raw: unknown): { name?: string; address?: string } {
+  const v = (typeof raw === 'string' ? (() => { try { return JSON.parse(raw); } catch { return null; } })() : raw) as any;
+  return { ...(v?.legalName ? { name: String(v.legalName) } : {}), ...(v?.address ? { address: String(v.address) } : {}) };
 }
 
 /** Load one invoice for its document. RLS-scoped: null if not this agency's. */
@@ -53,7 +63,8 @@ export async function loadInvoiceDocument(manager: EntityManager, invoiceId: str
             l.start_date::text AS "leaseStart", l.end_date::text AS "leaseEnd",
             u.label AS "unitLabel", p.name AS "propertyName",
             tu.name AS "tenantName", tu.email AS "tenantEmail",
-            v.name AS "agencyName", v.config->'branding' AS branding, v.config->'banking' AS banking
+            v.name AS "agencyName", v.config->'branding' AS branding, v.config->'banking' AS banking,
+            v.config->'vat' AS vat, i.bill_to AS "billTo"
        FROM invoices i
        JOIN vendors v ON v.id = i.vendor_id
        LEFT JOIN leases l ON l.id = i.lease_id
@@ -88,6 +99,8 @@ export async function loadInvoiceDocument(manager: EntityManager, invoiceId: str
     tenant: { name: r.tenantName ?? undefined, email: r.tenantEmail ?? undefined },
     where: { propertyName: r.propertyName ?? undefined, unitLabel: r.unitLabel ?? undefined, leaseStart: r.leaseStart ?? undefined, leaseEnd: r.leaseEnd ?? undefined },
     banking: normaliseBanking(r.banking),
+    billTo: readBillTo(r.billTo),
+    legal: readLegal(r.vat),
   };
 }
 
@@ -126,6 +139,20 @@ export function invoicePalette(brandHex: string, accentHex: string) {
 }
 
 const spellPeriods = (s: string) => s.replace(/\b\d{4}-\d{2}\b/g, (m) => periodLabel(m));
+
+/** The "Billed to" block: the company addressee when the lease has one, else the tenant. */
+function billedTo(d: InvoiceDocument, where: string): string {
+  const bt = d.billTo;
+  const name = bt?.name || d.tenant.name;
+  const parts: string[] = [];
+  if (name) parts.push(`<b>${esc(name)}</b>`);
+  if (bt?.name && d.tenant.name && d.tenant.name !== bt.name) parts.push(`Attn: ${esc(d.tenant.name)}`);
+  if (bt?.vatNumber) parts.push(`VAT no. ${esc(bt.vatNumber)}`);
+  if (bt?.address) parts.push(esc(bt.address).replace(/\n/g, '<br>'));
+  else if (where) parts.push(esc(where));
+  if (d.tenant.email) parts.push(esc(d.tenant.email));
+  return parts.join('<br>');
+}
 
 export function renderInvoiceHtml(d: InvoiceDocument): string {
   const c = invoicePalette(d.agency.brand, d.agency.accent);
@@ -234,7 +261,8 @@ ${d.status === 'void' ? '<div class="void">VOID</div>' : ''}
     <div class="brandrow">${d.agency.logoUrl
       ? `<img class="logo" src="${esc(d.agency.logoUrl)}" alt="${esc(d.agency.name)}" onerror="this.style.display='none'">`
       : `<div class="mono">${esc(initials)}</div>`}<div class="name">${esc(d.agency.name)}</div></div>
-    <p class="addr">${[d.agency.address, d.agency.phone, d.agency.email].filter(Boolean).map(esc).join('<br>')}</p>
+    ${tax && d.legal?.name ? `<p class="addr"><b>${esc(d.legal.name)}</b></p>` : ''}
+    <p class="addr">${[tax && d.legal?.address ? d.legal.address : d.agency.address, d.agency.phone, d.agency.email].filter(Boolean).map((x) => esc(x).replace(/\n/g, '<br>')).join('<br>')}</p>
   </div>
   <div class="doc">
     <h1>${esc(title)}</h1><div class="sub">${esc(sub)}</div>
@@ -248,7 +276,7 @@ ${d.status === 'void' ? '<div class="void">VOID</div>' : ''}
 </header>
 
 <div class="parties">
-  <div class="party"><div class="lbl">${quote ? 'Prepared for' : 'Billed to'}</div><p>${d.tenant.name ? `<b>${esc(d.tenant.name)}</b><br>` : ''}${where ? `${esc(where)}<br>` : ''}${d.tenant.email ? esc(d.tenant.email) : ''}</p></div>
+  <div class="party"><div class="lbl">${quote ? 'Prepared for' : 'Billed to'}</div><p>${billedTo(d, where)}</p></div>
   <div class="party"><div class="lbl">Property</div><p>${d.where.propertyName ? `<b>${esc(d.where.propertyName)}</b><br>` : ''}${d.where.unitLabel ? `${esc(d.where.unitLabel)}<br>` : ''}${d.where.leaseStart ? `Lease ${esc(dateLabel(d.where.leaseStart))}${d.where.leaseEnd ? ` – ${esc(dateLabel(d.where.leaseEnd))}` : ''}` : ''}</p></div>
   ${quote
     ? `<div class="party"><div class="lbl">Valid until</div><p><b>${esc(dateLabel(d.validUntil))}</b></p></div>`
@@ -316,7 +344,8 @@ export async function loadQuoteDocument(manager: EntityManager, quoteId: string)
             l.start_date::text AS "leaseStart", l.end_date::text AS "leaseEnd",
             u.label AS "unitLabel", p.name AS "propertyName",
             tu.name AS "tenantName", tu.email AS "tenantEmail",
-            v.name AS "agencyName", v.config->'branding' AS branding
+            v.name AS "agencyName", v.config->'branding' AS branding,
+            v.config->'vat' AS vat, l.bill_to AS "billTo"
        FROM quotes q
        JOIN vendors v ON v.id = q.vendor_id
        LEFT JOIN leases l ON l.id = q.lease_id
@@ -345,5 +374,7 @@ export async function loadQuoteDocument(manager: EntityManager, quoteId: string)
     docType: 'quote',
     validUntil: r.validUntil,
     notes: r.notes,
+    billTo: readBillTo(r.billTo),
+    legal: readLegal(r.vat),
   };
 }

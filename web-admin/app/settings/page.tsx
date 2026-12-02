@@ -229,7 +229,7 @@ function PortfolioSize() {
  */
 function VatCard() {
   const { t } = useLocale();
-  const [v, setV] = useState<{ registered: boolean; number?: string } | null>(null);
+  const [v, setV] = useState<{ registered: boolean; number?: string; legalName?: string; address?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -238,7 +238,7 @@ function VatCard() {
 
   const save = async () => {
     setBusy(true); setNote(null);
-    try { setV(await api.updateVatSettings({ registered: v.registered, number: v.number ?? '' })); setNote({ ok: true, text: t('settings.vat.saved') }); }
+    try { setV(await api.updateVatSettings({ registered: v.registered, number: v.number ?? '', legalName: v.legalName ?? '', address: v.address ?? '' })); setNote({ ok: true, text: t('settings.vat.saved') }); }
     catch (e: any) { setNote({ ok: false, text: e.message }); }
     finally { setBusy(false); }
   };
@@ -256,7 +256,14 @@ function VatCard() {
         <Field label={t('settings.vat.number')}>
           <input className="input" inputMode="numeric" value={v.number ?? ''} disabled={!v.registered} onChange={(e) => setV({ ...v, number: e.target.value })} placeholder="4123456789" />
         </Field>
+        <Field label={t('settings.vat.legalName')}>
+          <input className="input" value={v.legalName ?? ''} disabled={!v.registered} maxLength={200} onChange={(e) => setV({ ...v, legalName: e.target.value })} />
+        </Field>
+        <Field label={t('settings.vat.address')}>
+          <textarea className="input min-h-[96px]" value={v.address ?? ''} disabled={!v.registered} maxLength={400} onChange={(e) => setV({ ...v, address: e.target.value })} />
+        </Field>
       </div>
+      <p className="mt-2 text-xs text-muted">{t('settings.vat.legalHint')}</p>
       <div className="mt-3"><Button variant="ghost" onClick={save} loading={busy}><Save size={15} /> {t('settings.vat.save')}</Button></div>
     </GlassCard>
   );

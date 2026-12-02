@@ -15,4 +15,6 @@ export class Lease extends TenantEntity {
   @Column('numeric', { name: 'rent_amount' }) rentAmount: number;
   @Column({ name: 'billing_cycle', default: 'monthly' }) billingCycle: string;
   @Column('jsonb', { default: {} }) escalation: Record<string, unknown>;
+  /** Company addressee for invoices: {name?, vatNumber?, address?} (billing/bill-to.ts). */
+  @Column('jsonb', { name: 'bill_to', nullable: true }) billTo?: Record<string, string> | null;
 }

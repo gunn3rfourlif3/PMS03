@@ -331,6 +331,13 @@ export class InvoiceService {
       ledgerTxnId: txnId,
     }));
 
+    // The addressee as it stands today, frozen onto this invoice so a reprint
+    // matches what was issued (bill-to.ts).
+    await this.tenant.getManager().query(
+      `UPDATE invoices SET bill_to = (SELECT bill_to FROM leases WHERE id = $2) WHERE id = $1`,
+      [saved.id, p.leaseId],
+    );
+
     if (p.billedReadingIds && p.billedReadingIds.length > 0) {
       await this.tenant.getManager().query(
         `UPDATE utility_readings SET invoice_id = $1, updated_at = now()

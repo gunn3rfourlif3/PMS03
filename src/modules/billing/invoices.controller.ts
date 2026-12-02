@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
 import { JwtAuthGuard } from '@modules/auth/jwt-auth.guard';
 import { RolesGuard } from '@modules/auth/roles.guard';
@@ -9,6 +9,7 @@ import { htmlToPdf } from '@common/pdf/html-to-pdf';
 import { InvoiceService, CreateOnceOffInput } from './invoice.service';
 import { loadInvoiceDocument, renderInvoiceHtml } from './invoice-document';
 import { UtilitiesService } from '@modules/utilities/utilities.service';
+import { normaliseBillTo, readBillTo } from './bill-to';
 
 /**
  * The agency's tenant invoices: the list, a once-off invoice, the document
@@ -79,6 +80,60 @@ export class InvoicesController {
    * tenant name. Ended leases too — damage is usually found at move-out.
    * Declared before ':id' routes so 'lease-options' is never read as an id.
    */
+  /**
+   * Who a lease's invoices are addressed to, when not just the tenant: a
+   * company's registered name, address and VAT number (bill-to.ts). Copied
+   * onto each invoice at issue, so editing it never changes an issued one.
+   */
+  @Get('lease-billing/:leaseId')
+  async leaseBilling(@Param('leaseId', ParseUUIDPipe) leaseId: string) {
+    const [l] = await this.tenant.getManager().query(
+      `SELECT l.id, l.bill_to AS "billTo", tu.name AS "tenantName", u.label AS "unitLabel", p.name AS "propertyName",
+              (p.attributes->>'commercial')::boolean IS TRUE AS commercial
+         FROM leases l
+         JOIN units u ON u.id = l.unit_id
+         JOIN properties p ON p.id = u.property_id
+         LEFT JOIN users tu ON tu.id = l.tenant_id
+        WHERE l.id = $1 AND l.deleted_at IS NULL`, [leaseId],
+    );
+    if (!l) throw new NotFoundException('Lease not found');
+    return { ...l, billTo: readBillTo(l.billTo) };
+  }
+
+  @Put('lease-billing/:leaseId')
+  async setLeaseBilling(@Param('leaseId', ParseUUIDPipe) leaseId: string, @Body() body: unknown) {
+    const billTo = normaliseBillTo(body);
+    const rows = await this.tenant.getManager().query(
+      `UPDATE leases SET bill_to = $2::jsonb, updated_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
+      [leaseId, billTo ? JSON.stringify(billTo) : null],
+    );
+    if (!rows.length) throw new NotFoundException('Lease not found');
+    return { billTo };
+  }
+
+  /**
+   * Active leases in commercial buildings with no billing address. Their rent
+   * invoices carry VAT, so once over R5,000 they fall short of a full tax
+   * invoice until the address (and the tenant's VAT number, if registered) is in.
+   */
+  @Get('billing-gaps')
+  billingGaps() {
+    return this.tenant.getManager().query(
+      `SELECT l.id AS "leaseId", u.label AS "unitLabel", p.name AS "propertyName", tu.name AS "tenantName",
+              l.rent_amount::float8 AS rent
+         FROM leases l
+         JOIN units u ON u.id = l.unit_id
+         JOIN properties p ON p.id = u.property_id
+         LEFT JOIN users tu ON tu.id = l.tenant_id
+        WHERE l.deleted_at IS NULL AND l.status = 'active'
+          AND (p.attributes->>'commercial')::boolean IS TRUE
+          AND COALESCE(l.bill_to->>'address', '') = ''
+          AND EXISTS (SELECT 1 FROM vendors v WHERE v.id = l.vendor_id AND (v.config->'vat'->>'registered')::boolean IS TRUE)
+        ORDER BY u.label
+        LIMIT 200`,
+    );
+  }
+
   @Get('lease-options')
   leaseOptions(@Query('q') q?: string) {
     const term = String(q ?? '').trim().slice(0, 80);
@@ -91,7 +146,9 @@ export class InvoicesController {
     return this.tenant.getManager().query(
       `SELECT l.id, l.status, l.start_date::text AS "startDate", l.end_date::text AS "endDate",
               u.label AS "unitLabel", p.name AS "propertyName", tu.name AS "tenantName",
-              (l.tenant_id IS NOT NULL AND tu.email IS NOT NULL) AS "canEmail"
+              (l.tenant_id IS NOT NULL AND tu.email IS NOT NULL) AS "canEmail",
+              COALESCE(l.bill_to->>'address', '') <> '' AS "hasBillAddress",
+              l.bill_to->>'name' AS "billToName"
          FROM leases l
          JOIN units u ON u.id = l.unit_id
          JOIN properties p ON p.id = u.property_id

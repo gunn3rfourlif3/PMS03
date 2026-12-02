@@ -7,6 +7,7 @@ import { api, auth } from '@/lib/api';
 import { GlassCard, PageHeader, Button, Badge, EmptyState, Segmented } from '@/components/ui';
 import { useLocale } from '@/components/locale-provider';
 import Pager from '@/components/pager';
+import BillToModal from '@/components/bill-to-modal';
 import type { MessageKey } from '@shared/i18n';
 
 type Kind = '' | 'monthly' | 'once_off';
@@ -32,6 +33,11 @@ export default function InvoicesPage() {
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState('');
+  // Commercial leases whose VAT invoices lack the tenant's billing address.
+  const [gaps, setGaps] = useState<any[]>([]);
+  const [showGaps, setShowGaps] = useState(false);
+  const [billFor, setBillFor] = useState<string | null>(null);
+  const loadGaps = useCallback(() => { api.billingGaps().then(setGaps).catch(() => setGaps([])); }, []);
   const seq = useRef(0);
 
   const load = useCallback(async (o: { kind: Kind; status: Status; q: string; offset: number }) => {
@@ -47,6 +53,7 @@ export default function InvoicesPage() {
   useEffect(() => {
     if (!auth.get()) { router.replace('/login'); return; }
     setReady(true);
+    loadGaps();
     // eslint-disable-next-line
   }, []);
 
@@ -73,6 +80,25 @@ export default function InvoicesPage() {
       <PageHeader title={t('invoices.title')} subtitle={t('invoices.subtitle')}
         action={<><Link href="/receipts"><Button variant="ghost">{t('receipts.title')}</Button></Link><Link href="/invoices/items"><Button variant="ghost">{t('items.manage')}</Button></Link><Link href="/invoices/new"><Button><Plus size={16} /> {t('invoices.new')}</Button></Link></>} />
       {err && <div className="mb-4 rounded-xl bg-dangerbg px-3 py-2 text-sm text-danger">{err}</div>}
+      {gaps.length > 0 && (
+        <div className="mb-4 rounded-xl border px-4 py-3 text-sm" style={{ borderColor: '#E6C9B8', background: '#FCF1EA', color: '#7A3B12' }}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{t('billTo.gaps', { count: gaps.length })}</span>
+            <button type="button" className="font-semibold underline" onClick={() => setShowGaps((v) => !v)}>{showGaps ? t('billTo.hide') : t('billTo.show')}</button>
+          </div>
+          {showGaps && (
+            <ul className="mt-2 flex flex-col gap-1">
+              {gaps.map((g) => (
+                <li key={g.leaseId} className="flex flex-wrap items-center justify-between gap-2">
+                  <span><b>{g.unitLabel}</b>{g.tenantName ? ` · ${g.tenantName}` : ''}</span>
+                  <button type="button" className="font-semibold underline" onClick={() => setBillFor(g.leaseId)}>{t('billTo.add')}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <BillToModal leaseId={billFor} onClose={() => setBillFor(null)} onSaved={loadGaps} />
       {note && <div className="mb-4 rounded-xl px-3 py-2 text-sm text-brand" style={{ background: 'color-mix(in srgb, var(--brand) 12%, transparent)' }}>{note}</div>}
 
       <div className="mb-4 flex flex-wrap items-center gap-3">

@@ -28,6 +28,10 @@ export interface BankingSettings {
 export interface VatSettings {
   registered: boolean;
   number?: string;
+  /** Registered company name for tax invoices, when it differs from the trading name. */
+  legalName?: string;
+  /** Address registered with SARS, printed on tax invoices. */
+  address?: string;
 }
 
 /**
@@ -58,7 +62,18 @@ export class VatSettingsService {
     if (number && !/^4\d{9}$/.test(number)) {
       throw new BadRequestException('A South African VAT number is 10 digits starting with 4.');
     }
-    const next: VatSettings = { registered, ...(number ? { number } : {}) };
+    const text = (v: unknown, cur: string | undefined, max: number, multiline = false) => {
+      if (v === undefined) return cur;
+      const s = String(v ?? '').replace(/\r\n?/g, '\n');
+      return (multiline
+        ? s.split('\n').map((l) => l.trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 6).join('\n')
+        : s.trim().replace(/\s+/g, ' ')).slice(0, max) || undefined;
+    };
+    const legalName = text(body.legalName, current.legalName, 200);
+    const address = text(body.address, current.address, 400, true);
+    const next: VatSettings = {
+      registered, ...(number ? { number } : {}), ...(legalName ? { legalName } : {}), ...(address ? { address } : {}),
+    };
     await this.tenant.getManager().query(
       `UPDATE vendors
           SET config = COALESCE(config, '{}'::jsonb) || jsonb_build_object('vat', $1::jsonb),
@@ -191,5 +206,10 @@ function normaliseInvoicing(raw: unknown): InvoicingSettings {
 
 function normalise(raw: unknown): VatSettings {
   const v = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Partial<VatSettings> | null;
-  return { registered: v?.registered === true, ...(v?.number ? { number: String(v.number) } : {}) };
+  return {
+    registered: v?.registered === true,
+    ...(v?.number ? { number: String(v.number) } : {}),
+    ...(v?.legalName ? { legalName: String(v.legalName) } : {}),
+    ...(v?.address ? { address: String(v.address) } : {}),
+  };
 }

@@ -22,8 +22,14 @@
     "$commentManagementFee": "UNCONFIRMED. The client has not given us their management fee; 8% is a placeholder that nevertheless appears on the owner record during the demo. Replace it the moment they say a number, and do not quote it back to them as though it came from them.",
     "managementFeePct": 0.08,
     "managementFeeConfirmed": false,
-    "$commentVat": "Client says they are VAT-registered. No number given yet: enter the real one in Settings > VAT, do not invent one (it prints on tax invoices). Every building below is residential, and residential rent is VAT-exempt (VAT Act s12(c)), so no rent invoice carries VAT unless a building is let commercially: set \"commercial\": true on that building.",
-    "vat": { "registered": true },
+    "$commentVat": "VAT-registered; number from their own invoice (below). Every building below is residential, and residential rent is VAT-exempt (VAT Act s12(c)), so no rent invoice carries VAT unless a building is let commercially: set \"commercial\": true on that building.",
+    "vat": {
+      "$comment": "Number, registered name and address as printed on their own tax invoice INV0000212 (seen 2026-12-02).",
+      "registered": true,
+      "number": "4650230214",
+      "legalName": "Midnight Masquerades Properties 150 (Pty) Ltd",
+      "address": "36 Hettie Street\nCyrildene\nJohannesburg\nGauteng\n2198"
+    },
     "invoicing": { "billUtilities": true }
   },
 

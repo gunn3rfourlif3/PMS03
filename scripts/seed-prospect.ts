@@ -64,7 +64,7 @@ type Profile = {
     name: string; tradingName?: string; email: string; phone: string; city: string;
     addressText: string; emailDomain?: string; managementFeePct?: number; managementFeeConfirmed?: boolean;
     /** Stored at vendors.config.vat. Absent → not registered. */
-    vat?: { registered: boolean; number?: string };
+    vat?: { registered: boolean; number?: string; legalName?: string; address?: string };
     /** Stored at vendors.config.invoicing. `billUtilities` also seeds submeters and a reading per unit. */
     invoicing?: { billUtilities?: boolean };
   };
@@ -165,7 +165,12 @@ async function main() {
   };
 
   // Written on every run, so the profile is the source of truth for the demo.
-  const vatSettings = { registered: p.agency.vat?.registered === true, ...(p.agency.vat?.number ? { number: p.agency.vat.number } : {}) };
+  const vatSettings = {
+    registered: p.agency.vat?.registered === true,
+    ...(p.agency.vat?.number ? { number: p.agency.vat.number } : {}),
+    ...(p.agency.vat?.legalName ? { legalName: p.agency.vat.legalName } : {}),
+    ...(p.agency.vat?.address ? { address: p.agency.vat.address } : {}),
+  };
   const invoicingSettings = { billUtilities: p.agency.invoicing?.billUtilities === true };
 
   let vendor = await first(`SELECT id FROM vendors WHERE slug=$1`, [p.slug]);

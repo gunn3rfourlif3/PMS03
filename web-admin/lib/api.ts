@@ -564,7 +564,12 @@ export const api = {
   staffRemove: (id: string) => req(`/staff/${id}`, { method: 'DELETE' }),
   adminStaffLimit: (vendorId: string) => req(`/admin/agencies/${vendorId}/staff-limit`),
   setAdminStaffLimit: (vendorId: string, limit: number | null) => req(`/admin/agencies/${vendorId}/staff-limit`, { method: 'PUT', body: JSON.stringify({ limit }) }),
-  updateVatSettings: (body: { registered: boolean; number?: string }) => req('/settings/vat', { method: 'PUT', body: JSON.stringify(body) }),
+  updateVatSettings: (body: { registered: boolean; number?: string; legalName?: string; address?: string }) => req('/settings/vat', { method: 'PUT', body: JSON.stringify(body) }),
+  // Company addressee on a lease's invoices (name, VAT no., address).
+  leaseBilling: (leaseId: string) => req(`/invoices/lease-billing/${leaseId}`),
+  setLeaseBilling: (leaseId: string, b: { name?: string; vatNumber?: string; address?: string }) =>
+    req(`/invoices/lease-billing/${leaseId}`, { method: 'PUT', body: JSON.stringify(b) }),
+  billingGaps: () => req('/invoices/billing-gaps'),
   // Tenant invoices: the list, a once-off invoice, resend. The document itself
   // is fetchAuthedText('/invoices/:id/html') and downloadAuthed('/invoices/:id/pdf').
   invoices: (q: { kind?: string; status?: string; q?: string; limit?: number; offset?: number }) => {
