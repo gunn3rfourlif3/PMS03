@@ -55,6 +55,17 @@ export const CATEGORY_LABEL: Record<ChangelogCategory, string> = {
 /** Newest first. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-18-self-dealing-live',
+    date: '2026-11-18',
+    category: 'commission',
+    title: 'The self-dealing check on referrals is now actually running',
+    body:
+      'Commission is not payable on an agency you own or run yourself (commission structure §7.4). '
+      + 'That rule has been written down since the programme started, but the check behind it was looking at an empty list and so never flagged anything. It now sees the real data. '
+      + 'Nothing about the rule has changed and nothing already paid is affected — but from this month a referral where your contact details match the agency owner\'s will be held back for a person to look at, instead of passing quietly.',
+    action: 'If you have referred an agency you are connected to, say so when you submit it. A declared connection gets reviewed; an undeclared one that the check finds looks much worse.',
+  },
+  {
     id: '2026-09-10-custom-tier',
     date: '2026-09-10',
     category: 'pricing',

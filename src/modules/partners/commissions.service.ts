@@ -115,23 +115,17 @@ export class PartnerCommissionsService {
     Array<{
       partner_id: string; partner_name: string; contact_email: string | null;
       contact_phone: string | null; company: string | null;
-      vendor_id: string; vendor_name: string;
+      vendor_id: string; agency_name: string;
       owner_emails: string[]; owner_phones: string[];
     }>
   > {
-    return this.ds.query(
-      `SELECT p.id AS partner_id, p.name AS partner_name, p.contact_email, p.contact_phone, p.company,
-              vs.vendor_id, v.name AS vendor_name,
-              COALESCE(array_agg(u.email) FILTER (WHERE u.email IS NOT NULL), '{}') AS owner_emails,
-              COALESCE(array_agg(u.phone) FILTER (WHERE u.phone IS NOT NULL), '{}') AS owner_phones
-         FROM vendor_subscriptions vs
-         JOIN partners p ON p.id = vs.referred_by_partner_id
-         JOIN vendors  v ON v.id = vs.vendor_id
-         LEFT JOIN memberships m ON m.vendor_id = vs.vendor_id AND m.role = 'vendor_owner'
-         LEFT JOIN users u ON u.id = m.user_id
-        WHERE vs.referred_by_partner_id IS NOT NULL
-        GROUP BY p.id, p.name, p.contact_email, p.contact_phone, p.company, vs.vendor_id, v.name`,
-    );
+    // Through platform_self_dealing_pairs(), not a direct join. Both callers —
+    // the platform-admin controller and the accrual job — run outside any
+    // tenant context, and `vendors` and `memberships` are RLS'd on
+    // app.current_vendor_id. Joined directly from here the query matched no
+    // rows at all, so nothing was ever withheld and the report always read
+    // clean. See 1720000057000-PartnerSelfDealingReader.ts.
+    return this.ds.query(`SELECT * FROM platform_self_dealing_pairs()`);
   }
 
   /** `partnerId:vendorId` keys where the evidence is conclusive. */
@@ -142,7 +136,7 @@ export class PartnerCommissionsService {
         partnerEmail: r.contact_email, partnerPhone: r.contact_phone,
         partnerName: r.partner_name, partnerCompany: r.company,
         ownerEmails: r.owner_emails, ownerPhones: r.owner_phones,
-        vendorName: r.vendor_name,
+        vendorName: r.agency_name,
       });
       if (blocking) out.add(`${r.partner_id}:${r.vendor_id}`);
     }
@@ -167,12 +161,12 @@ export class PartnerCommissionsService {
         partnerEmail: r.contact_email, partnerPhone: r.contact_phone,
         partnerName: r.partner_name, partnerCompany: r.company,
         ownerEmails: r.owner_emails, ownerPhones: r.owner_phones,
-        vendorName: r.vendor_name,
+        vendorName: r.agency_name,
       });
       if (!signals.length) continue;
       out.push({
         partnerId: r.partner_id, partnerName: r.partner_name,
-        agencyName: r.vendor_name, vendorId: r.vendor_id,
+        agencyName: r.agency_name, vendorId: r.vendor_id,
         signals, reasons: signals.map((s) => SIGNAL_LABELS[s]), blocking,
       });
     }
