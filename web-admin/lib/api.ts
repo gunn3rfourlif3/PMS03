@@ -555,7 +555,7 @@ export const api = {
   updateBranding: (body: any) => req('/settings/branding', { method: 'PUT', body: JSON.stringify(body) }),
   vatSettings: () => req('/settings/vat'),
   invoicingSettings: () => req('/settings/invoicing'),
-  updateInvoicingSettings: (body: { billUtilities: boolean }) => req('/settings/invoicing', { method: 'PUT', body: JSON.stringify(body) }),
+  updateInvoicingSettings: (body: { billUtilities?: boolean; numberPrefix?: string; numberFormat?: 'yearly' | 'continuous'; dueDay?: number; continueFrom?: number }) => req('/settings/invoicing', { method: 'PUT', body: JSON.stringify(body) }),
   // Staff users: the owner manages them; `staffMe` is any staff member's own access.
   staffMe: () => req('/staff/me'),
   staffList: () => req('/staff'),
@@ -570,6 +570,13 @@ export const api = {
   setLeaseBilling: (leaseId: string, b: { name?: string; vatNumber?: string; address?: string }) =>
     req(`/invoices/lease-billing/${leaseId}`, { method: 'PUT', body: JSON.stringify(b) }),
   billingGaps: () => req('/invoices/billing-gaps'),
+  markInvoiceDelivered: (id: string) => req(`/invoices/${id}/delivered`, { method: 'POST' }),
+  invoiceCreditNotes: (id: string) => req(`/invoices/${id}/credit-notes`),
+  createCreditNote: (id: string, b: { amount: number; reason: string; email?: boolean }) =>
+    req(`/invoices/${id}/credit-notes`, { method: 'POST', body: JSON.stringify(b) }),
+  sendCreditNote: (id: string) => req(`/credit-notes/${id}/send`, { method: 'POST' }),
+  emailStatement: (leaseId: string, from: string, to: string) =>
+    req(`/invoices/lease-statement/${leaseId}/email`, { method: 'POST', body: JSON.stringify({ from, to }) }),
   // Tenant invoices: the list, a once-off invoice, resend. The document itself
   // is fetchAuthedText('/invoices/:id/html') and downloadAuthed('/invoices/:id/pdf').
   invoices: (q: { kind?: string; status?: string; q?: string; limit?: number; offset?: number }) => {

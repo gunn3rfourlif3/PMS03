@@ -175,7 +175,9 @@ export class PaymentService {
       ],
     });
 
-    const { status } = applyPayment(Number(invoice.total), 0, amount);
+    // Earlier part-payments and credit notes count: a second part-payment that
+    // clears the balance must mark the invoice paid.
+    const { status } = applyPayment(Number(invoice.total), await this.settledSoFar(invoice.id, payment.id), amount);
     invoice.status = status;
     await invoices.save(invoice);
 
@@ -194,6 +196,19 @@ export class PaymentService {
       });
     }
     return { paymentId: payment.id, invoiceStatus: status };
+  }
+
+  /** Paid by OTHER succeeded payments, plus credit notes, against an invoice. */
+  private async settledSoFar(invoiceId: string, excludePaymentId: string): Promise<number> {
+    const [r] = await this.tenant.getManager().query(
+      `SELECT COALESCE((SELECT SUM((a->>'amount')::numeric)
+                          FROM payments pay,
+                               jsonb_array_elements(CASE WHEN jsonb_typeof(pay.allocation) = 'array' THEN pay.allocation ELSE '[]'::jsonb END) a
+                         WHERE pay.status = 'succeeded' AND pay.id <> $2 AND (a->>'invoiceId') = $1::text), 0)
+            + COALESCE((SELECT SUM(total) FROM credit_notes WHERE invoice_id = $1), 0) AS settled`,
+      [invoiceId, excludePaymentId],
+    );
+    return Number(r?.settled ?? 0);
   }
 
   /** Public webhook -> settle in the payment's vendor context. Idempotent. */
@@ -239,7 +254,7 @@ export class PaymentService {
         ],
       });
 
-      const { status } = applyPayment(Number(invoice.total), 0, Number(payment.amount));
+      const { status } = applyPayment(Number(invoice.total), await this.settledSoFar(invoice.id, payment.id), Number(payment.amount));
       invoice.status = status;
       await invoices.save(invoice);
 

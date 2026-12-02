@@ -133,6 +133,12 @@ export class PropertiesService {
     if (data.bedrooms !== undefined) u.bedrooms = data.bedrooms;
     if (data.bathrooms !== undefined) u.bathrooms = data.bathrooms;
     if (data.sizeSqm !== undefined) u.sizeSqm = data.sizeSqm;
+    // VAT use of this unit: true commercial, false residential, null = as the building.
+    const uc = (data.attributes as { commercial?: unknown } | undefined)?.commercial;
+    if (uc !== undefined) {
+      const { commercial: _drop, ...rest } = (u.attributes ?? {}) as Record<string, unknown>;
+      u.attributes = uc === true || uc === false ? { ...rest, commercial: uc } : rest;
+    }
     return repo.save(u);
   }
 

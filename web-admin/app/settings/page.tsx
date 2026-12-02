@@ -130,6 +130,7 @@ export default function SettingsPage() {
       </GlassCard>
 
       <VatCard />
+      <InvoiceNumberingCard />
       <BankingCard />
       <UtilitiesBillingCard />
 
@@ -265,6 +266,67 @@ function VatCard() {
       </div>
       <p className="mt-2 text-xs text-muted">{t('settings.vat.legalHint')}</p>
       <div className="mt-3"><Button variant="ghost" onClick={save} loading={busy}><Save size={15} /> {t('settings.vat.save')}</Button></div>
+    </GlassCard>
+  );
+}
+
+/**
+ * Invoice numbering and the rent due day. Owner only (the API refuses others).
+ * Continuous numbering carries on an existing sequence, e.g. INV0000213 after
+ * INV0000212 from the old system; the next number can only move forward.
+ */
+function InvoiceNumberingCard() {
+  const { t } = useLocale();
+  const [v, setV] = useState<{ numberPrefix?: string; numberFormat: 'yearly' | 'continuous'; dueDay: number } | null>(null);
+  const [next, setNext] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { api.invoicingSettings().then(setV).catch(() => setV(null)); }, []);
+  if (!v) return null;
+  const prefix = (v.numberPrefix ?? '').toUpperCase() || 'INV';
+  const example = v.numberFormat === 'continuous'
+    ? `${prefix}${String(Number(next) || 1).padStart(7, '0')}`
+    : `${prefix}-${new Date().getFullYear()}-000001`;
+  const save = async () => {
+    setBusy(true); setNote(null);
+    try {
+      const r = await api.updateInvoicingSettings({
+        numberPrefix: v.numberPrefix, numberFormat: v.numberFormat, dueDay: v.dueDay,
+        ...(v.numberFormat === 'continuous' && next.trim() ? { continueFrom: Number(next) } : {}),
+      });
+      setV(r); setNext(''); setNote({ ok: true, text: t('settings.numbering.saved') });
+    } catch (e: any) { setNote({ ok: false, text: e.message }); } finally { setBusy(false); }
+  };
+  return (
+    <GlassCard className="mt-4">
+      <div className="mb-1 flex items-center gap-2 font-heading text-lg font-bold"><FileText size={18} /> {t('settings.numbering.title')}</div>
+      <p className="mb-4 max-w-prose text-sm text-muted">{t('settings.numbering.blurb')}</p>
+      {note && <div className={`mb-3 rounded-xl px-3 py-2 text-sm ${note.ok ? 'text-brand' : 'bg-dangerbg text-danger'}`} style={note.ok ? { background: 'color-mix(in srgb, var(--brand) 12%, transparent)' } : undefined}>{note.text}</div>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={t('settings.numbering.prefix')}>
+          <input className="input" value={v.numberPrefix ?? ''} maxLength={10} onChange={(e) => setV({ ...v, numberPrefix: e.target.value.toUpperCase() })} />
+        </Field>
+        <Field label={t('settings.numbering.format')}>
+          <select className="input" value={v.numberFormat} onChange={(e) => setV({ ...v, numberFormat: e.target.value as any })}>
+            <option value="yearly">{t('settings.numbering.yearly')}</option>
+            <option value="continuous">{t('settings.numbering.continuous')}</option>
+          </select>
+        </Field>
+        {v.numberFormat === 'continuous' && (
+          <Field label={t('settings.numbering.next')}>
+            <input className="input" inputMode="numeric" value={next} placeholder="213" onChange={(e) => setNext(e.target.value.replace(/\D/g, ''))} />
+          </Field>
+        )}
+        <Field label={t('settings.numbering.dueDay')}>
+          <select className="input" value={v.dueDay} onChange={(e) => setV({ ...v, dueDay: Number(e.target.value) })}>
+            <option value={0}>{t('settings.numbering.monthEnd')}</option>
+            {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{t('settings.numbering.day', { day: d })}</option>)}
+          </select>
+        </Field>
+      </div>
+      <p className="mt-3 text-xs text-muted">{t('settings.numbering.example', { example })}</p>
+      <p className="mt-1 text-xs text-muted">{t('settings.numbering.accountant')}</p>
+      <div className="mt-3"><Button variant="ghost" onClick={save} loading={busy}><Save size={15} /> {t('settings.numbering.save')}</Button></div>
     </GlassCard>
   );
 }

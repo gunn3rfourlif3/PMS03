@@ -9,8 +9,10 @@ import {
   JOB_APPLY_DUNNING,
 } from '@common/queue/queue.constants';
 import { TenantRunner } from '@common/tenancy/tenant-runner.service';
+import { TenantContextService } from '@common/tenancy/tenant-context.service';
 import { InvoiceService } from './invoice.service';
 import { DunningService } from './dunning.service';
+import { dueDateFor, normaliseInvoicing } from './vat-settings.service';
 
 interface LeaseRow {
   vendor_id: string;
@@ -37,6 +39,7 @@ export class BillingProcessor extends WorkerHost {
     private readonly tenantRunner: TenantRunner,
     private readonly invoices: InvoiceService,
     private readonly dunning: DunningService,
+    private readonly tenant: TenantContextService,
   ) {
     super();
   }
@@ -57,7 +60,7 @@ export class BillingProcessor extends WorkerHost {
     // The monthly schedule sends no period: bill the month the job fires in.
     const now = new Date();
     const period = data.period ?? `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-    const dueDate = data.dueDate ?? `${period}-07`;
+
     const all: LeaseRow[] = await this.dataSource.query(
       'SELECT * FROM billing_active_leases($1)',
       [period],
@@ -70,6 +73,9 @@ export class BillingProcessor extends WorkerHost {
     let generated = 0;
     for (const [vendorId, leases] of byVendor) {
       await this.tenantRunner.runInVendorContext(vendorId, async () => {
+        // Each agency's own due-day rule, unless the run named a date.
+        const [cfg] = await this.tenant.getManager().query(`SELECT config->'invoicing' AS inv FROM vendors WHERE id = $1`, [vendorId]);
+        const dueDate = data.dueDate ?? dueDateFor(period, normaliseInvoicing(cfg?.inv).dueDay);
         for (const l of leases) {
           await this.invoices.generateRentInvoice({
             leaseId: l.lease_id,

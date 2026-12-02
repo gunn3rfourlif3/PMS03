@@ -6,7 +6,15 @@ import { vatApplies } from './invoice-calc';
 export interface InvoicingSettings {
   /** Add the unit's unbilled submeter readings to each rent invoice, at cost. */
   billUtilities: boolean;
+  /** Letters before the number, e.g. MM or INV. */
+  numberPrefix?: string;
+  /** 'yearly' → MM-2026-000412 (restarts each year); 'continuous' → INV0000213 (never restarts). */
+  numberFormat: InvoiceNumberFormat;
+  /** Rent due day of the month, 1–28; 0 = the last day of the month. */
+  dueDay: number;
 }
+export type InvoiceNumberFormat = 'yearly' | 'continuous';
+export const DEFAULT_DUE_DAY = 7;
 
 /**
  * Stored at vendors.config.banking: the account tenants pay into, printed on
@@ -93,16 +101,41 @@ export class VatSettingsService {
     return normaliseInvoicing(rows[0].inv);
   }
 
-  async updateInvoicing(body: Partial<InvoicingSettings>): Promise<InvoicingSettings> {
-    const next: InvoicingSettings = { billUtilities: body.billUtilities === true };
-    await this.tenant.getManager().query(
+  /**
+   * Merged into config.invoicing, never replacing it: the number prefix lives
+   * there too, and overwriting the block used to drop it.
+   * `continueFrom` (continuous numbering only) sets the NEXT number, e.g. 213
+   * to carry on after INV0000212; it can move forward, never back.
+   */
+  async updateInvoicing(body: Partial<InvoicingSettings> & { continueFrom?: number }): Promise<InvoicingSettings> {
+    const current = await this.getInvoicing();
+    const next = checkInvoicing(body, current);
+    if ('error' in next) throw new BadRequestException(next.error);
+    const m = this.tenant.getManager();
+    await m.query(
       `UPDATE vendors
-          SET config = COALESCE(config, '{}'::jsonb) || jsonb_build_object('invoicing', $1::jsonb),
+          SET config = jsonb_set(COALESCE(config, '{}'::jsonb), '{invoicing}',
+                COALESCE(config->'invoicing', '{}'::jsonb) || $1::jsonb),
               updated_at = now()
         WHERE id = $2`,
-      [JSON.stringify(next), this.tenant.vendorId],
+      [JSON.stringify(next.value), this.tenant.vendorId],
     );
-    return next;
+    if (body.continueFrom !== undefined && body.continueFrom !== null && String(body.continueFrom) !== '') {
+      const n = Number(body.continueFrom);
+      if (!Number.isInteger(n) || n < 1 || n > 9_999_999) throw new BadRequestException('The next number is a whole number from 1.');
+      const [row] = await m.query(
+        `SELECT last FROM invoice_counters WHERE vendor_id = $1 AND year = 0`, [this.tenant.vendorId],
+      );
+      if (row && Number(row.last) >= n) {
+        throw new BadRequestException(`Number ${n} is already used; the next is ${Number(row.last) + 1}. Numbers can only move forward.`);
+      }
+      await m.query(
+        `INSERT INTO invoice_counters (vendor_id, year, last) VALUES ($1, 0, $2)
+         ON CONFLICT (vendor_id, year) DO UPDATE SET last = EXCLUDED.last, updated_at = now()`,
+        [this.tenant.vendorId, n - 1],
+      );
+    }
+    return this.getInvoicing();
   }
 
   async getBanking(): Promise<BankingSettings | null> {
@@ -144,7 +177,7 @@ export class VatSettingsService {
    */
   async forLease(leaseId: string): Promise<{ applies: boolean; vatNumber?: string; billUtilities: boolean; unitId?: string }> {
     const rows = await this.tenant.getManager().query(
-      `SELECT v.config->'vat' AS vat, v.config->'invoicing' AS inv, l.unit_id AS "unitId", p.attributes AS attributes
+      `SELECT v.config->'vat' AS vat, v.config->'invoicing' AS inv, l.unit_id AS "unitId", p.attributes AS attributes, u.attributes AS "unitAttributes"
          FROM leases l
          JOIN units u ON u.id = l.unit_id
          JOIN properties p ON p.id = u.property_id
@@ -156,7 +189,8 @@ export class VatSettingsService {
     if (!row) return { applies: false, billUtilities: false };
     const vat = normalise(row.vat);
     const attrs = typeof row.attributes === 'string' ? JSON.parse(row.attributes) : row.attributes;
-    const applies = vatApplies(vat, attrs);
+    const uattrs = typeof row.unitAttributes === 'string' ? JSON.parse(row.unitAttributes) : row.unitAttributes;
+    const applies = vatApplies(vat, attrs, uattrs);
     const billUtilities = normaliseInvoicing(row.inv).billUtilities;
     return {
       applies,
@@ -199,9 +233,46 @@ export function checkBanking(body: Partial<BankingSettings> | null | undefined):
   return { value: { bank, accountHolder, accountNumber, branchCode, ...(accountType ? { accountType } : {}) } };
 }
 
-function normaliseInvoicing(raw: unknown): InvoicingSettings {
+export function normaliseInvoicing(raw: unknown): InvoicingSettings {
   const v = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Partial<InvoicingSettings> | null;
-  return { billUtilities: v?.billUtilities === true };
+  const day = Number(v?.dueDay);
+  return {
+    billUtilities: v?.billUtilities === true,
+    ...(v?.numberPrefix ? { numberPrefix: String(v.numberPrefix) } : {}),
+    numberFormat: v?.numberFormat === 'continuous' ? 'continuous' : 'yearly',
+    dueDay: Number.isInteger(day) && day >= 0 && day <= 28 ? day : DEFAULT_DUE_DAY,
+  };
+}
+
+/** Validate a settings change against what is stored. Pure, for tests. */
+export function checkInvoicing(
+  body: Partial<InvoicingSettings>, current: InvoicingSettings,
+): { error: string } | { value: Partial<InvoicingSettings> } {
+  const value: Partial<InvoicingSettings> = {};
+  if (body.billUtilities !== undefined) value.billUtilities = body.billUtilities === true;
+  if (body.numberPrefix !== undefined) {
+    const p = String(body.numberPrefix ?? '').trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9]{1,9}$/.test(p)) return { error: 'A number prefix is 2 to 10 letters or digits, starting with a letter.' };
+    value.numberPrefix = p;
+  }
+  if (body.numberFormat !== undefined) {
+    if (body.numberFormat !== 'yearly' && body.numberFormat !== 'continuous') return { error: 'Choose yearly or continuous numbering.' };
+    value.numberFormat = body.numberFormat;
+  }
+  if (body.dueDay !== undefined) {
+    const d = Number(body.dueDay);
+    if (!Number.isInteger(d) || d < 0 || d > 28) return { error: 'The due day is 1 to 28, or the last day of the month.' };
+    value.dueDay = d;
+  }
+  void current;
+  return { value };
+}
+
+/** The rent due date for a month under a due-day rule (0 = last day). */
+export function dueDateFor(period: string, dueDay: number): string {
+  const [y, m] = period.split('-').map(Number);
+  const day = dueDay === 0 ? new Date(Date.UTC(y, m, 0)).getUTCDate() : dueDay;
+  return `${period}-${String(day).padStart(2, '0')}`;
 }
 
 function normalise(raw: unknown): VatSettings {

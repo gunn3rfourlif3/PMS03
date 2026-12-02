@@ -13,7 +13,7 @@ import type { MessageKey } from '@shared/i18n';
 export interface LineReading { meterId: string; readingDate: string; reading?: number | null; tariffRate?: number | null; cost?: number | null; estimated?: boolean; previous?: { readingDate: string; reading: number } | null }
 /** `reading` set = a meter reading taken on this document: the API prices it from the meter. */
 /** `vatType: ''` = not chosen yet. A registered agency must choose per line: residential rent is exempt, fees carry 15%, and a default of either is wrong half the time. */
-export interface EditLine { itemCode: string; description: string; quantity: string; rate: string; vatType: VatType | ''; reading?: LineReading; readingNote?: string }
+export interface EditLine { itemCode: string; description: string; quantity: string; rate: string; discount?: string; vatType: VatType | ''; reading?: LineReading; readingNote?: string }
 export type VatType = 'standard' | 'zero' | 'exempt' | 'none';
 export interface CatalogueItem { id: string; code: string | null; name: string; description: string | null; rate: number; vatType: VatType; active: boolean }
 
@@ -35,9 +35,10 @@ const num = (s: string) => Number(String(s).replace(/\s/g, '').replace(',', '.')
 export const blankLine = (vatRegistered: boolean): EditLine => ({ itemCode: '', description: '', quantity: '1', rate: '', vatType: vatRegistered ? '' : 'none' });
 
 /** A line's net amount, or 0 while it is incomplete. */
+export const lineDiscount = (l: EditLine) => { const d = l.discount?.trim() ? num(l.discount) : 0; return Number.isFinite(d) ? d : NaN; };
 export const lineNet = (l: EditLine) => {
-  const q = num(l.quantity); const r = num(l.rate);
-  return Number.isFinite(q) && Number.isFinite(r) && q > 0 && r > 0 ? round2(q * r) : 0;
+  const q = num(l.quantity); const r = num(l.rate); const d = lineDiscount(l);
+  return Number.isFinite(q) && Number.isFinite(r) && q > 0 && r > 0 && d >= 0 && d < 100 ? round2(q * r * (1 - d / 100)) : 0;
 };
 
 export function previewTotals(lines: EditLine[], vatRegistered: boolean) {
@@ -53,6 +54,7 @@ export const toPayload = (lines: EditLine[], vatRegistered: boolean) => lines.ma
   description: l.description.trim(),
   quantity: num(l.quantity),
   rate: num(l.rate),
+  ...(lineDiscount(l) > 0 ? { discountPct: lineDiscount(l) } : {}),
   vatType: !vatRegistered && l.vatType === 'standard' ? 'none' : l.vatType,
   ...(l.reading ? { reading: l.reading } : {}),
 }));
@@ -61,6 +63,7 @@ export const toPayload = (lines: EditLine[], vatRegistered: boolean) => lines.ma
 export const fromStored = (stored: any[]): EditLine[] => (stored ?? []).filter((l) => l.kind !== 'tax').map((l) => ({
   itemCode: l.itemCode ?? '', description: l.description ?? '', quantity: String(l.quantity ?? 1),
   rate: String(l.rate ?? l.amount ?? ''), vatType: (l.vatType ?? 'none') as VatType,
+  ...(l.discountPct ? { discount: String(l.discountPct) } : {}),
   ...(l.reading ? { reading: l.reading, readingNote: `${l.reading.readingDate}${l.reading.reading != null ? ` · ${l.reading.reading}` : ''}` } : {}),
 }));
 
@@ -70,6 +73,7 @@ export function lineProblems(lines: EditLine[], t: (k: any, v?: any) => string):
   if (lines.length === 0) out.push(t('lines.problem.none'));
   lines.forEach((l, i) => {
     if (!l.description.trim()) out.push(t('lines.problem.description', { n: i + 1 }));
+    else if (!(lineDiscount(l) >= 0 && lineDiscount(l) < 100)) out.push(t('lines.problem.discount', { n: i + 1 }));
     else if (!(lineNet(l) > 0)) out.push(t('lines.problem.amount', { n: i + 1 }));
     if (l.vatType === '') out.push(t('lines.problem.vat', { n: i + 1 }));
   });
@@ -102,6 +106,7 @@ export default function LineEditor({ lines, onChange, items, vatRegistered, max 
             <th className="pb-2 pr-2 font-semibold">{t('lines.description')}</th>
             <th className="w-20 pb-2 pr-2 text-right font-semibold">{t('lines.qty')}</th>
             <th className="w-28 pb-2 pr-2 text-right font-semibold">{t('lines.rate')}</th>
+            <th className="w-20 pb-2 pr-2 text-right font-semibold">{t('lines.disc')}</th>
             <th className="w-36 pb-2 pl-3 pr-2 font-semibold">{t('lines.vat')}</th>
             <th className="w-32 pb-2 pr-3 text-right font-semibold">{t('lines.net')}</th>
             <th className="w-10 pb-2"></th>
@@ -131,6 +136,7 @@ export default function LineEditor({ lines, onChange, items, vatRegistered, max 
                 </td>
                 <td className="py-1 pr-2"><input className="input text-right tabular-nums" inputMode="decimal" value={l.quantity} disabled={!!l.reading} title={l.reading ? t('lines.fromMeter') : undefined} aria-label={t('lines.qty')} onChange={(e) => set(i, { quantity: e.target.value })} /></td>
                 <td className="py-1 pr-2"><input className="input text-right tabular-nums" inputMode="decimal" value={l.rate} disabled={!!l.reading} title={l.reading ? t('lines.fromMeter') : undefined} placeholder="0.00" aria-label={t('lines.rate')} onChange={(e) => set(i, { rate: e.target.value })} /></td>
+                <td className="py-1 pr-2"><input className="input text-right tabular-nums" inputMode="decimal" value={l.discount ?? ''} placeholder="0" aria-label={t('lines.disc')} onChange={(e) => set(i, { discount: e.target.value })} /></td>
                 <td className="py-1 pl-3 pr-2">
                   <select className={`input ${l.vatType === '' ? '!border-[color:var(--accent)]' : ''}`} value={l.vatType} aria-label={t('lines.vat')} onChange={(e) => set(i, { vatType: e.target.value as VatType })}>
                     {l.vatType === '' && <option value="" disabled>{t('lines.vat.choose')}</option>}

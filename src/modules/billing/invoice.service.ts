@@ -351,6 +351,17 @@ export class InvoiceService {
     return saved;
   }
 
+  /**
+   * Record that the invoice has left the system. True when this is the first
+   * time (so the document going out is the original); false for a reprint.
+   */
+  async markDelivered(invoiceId: string): Promise<boolean> {
+    const rows = await this.tenant.getManager().query(
+      `UPDATE invoices SET delivered_at = now() WHERE id = $1 AND delivered_at IS NULL RETURNING id`, [invoiceId],
+    );
+    return rows.length > 0;
+  }
+
   private async notifyIssued(invoice: Invoice, tenantId: string, documentUrl?: string, channels?: Array<'email' | 'push'>): Promise<void> {
     const lines = invoice.lineItems ?? [];
     const taxLine = lines.find((li) => li.kind === 'tax');
@@ -369,6 +380,8 @@ export class InvoiceService {
       [invoice.leaseId],
     );
     const issuedOn = invoice.createdAt ? saToday(new Date(invoice.createdAt)) : saToday();
+    // The first delivery is the original; anything after says "Copy".
+    const original = await this.markDelivered(invoice.id);
     await this.notifications.enqueue({
       vendorId: this.tenant.vendorId ?? '',
       userId: tenantId,
@@ -388,6 +401,7 @@ export class InvoiceService {
         invoiceUrl: documentUrl ?? '',
         // The notifications processor attaches this invoice's PDF to the email.
         invoiceId: invoice.id,
+        original,
       },
     });
   }

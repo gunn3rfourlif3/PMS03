@@ -15,6 +15,8 @@ export interface InvoiceLineItem {
   /** Once-off and quote lines: quantity × rate = amount (net, before VAT). */
   quantity?: number;
   rate?: number;
+  /** Percentage off quantity × rate; `amount` is already net of it. */
+  discountPct?: number;
   /** 'standard' | 'zero' | 'exempt' | 'none' — see invoice-calc.ts VatType. */
   vatType?: string;
   /** From the agency's item list, when the line was picked from it. */

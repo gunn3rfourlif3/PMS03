@@ -17,7 +17,7 @@ describe('rent-invoice run scoping', () => {
     const dataSource = { query: jest.fn().mockResolvedValue(rows) };
     const tenantRunner = { runInVendorContext: async (v: string, fn: () => Promise<void>) => { vendor = v; await fn(); } };
     const invoices = { generateRentInvoice: jest.fn(async (i: any) => { billed.push({ vendor, lease: i.leaseId, period: i.period }); }) };
-    const p = new BillingProcessor(dataSource as any, tenantRunner as any, invoices as any, {} as any);
+    const p = new BillingProcessor(dataSource as any, tenantRunner as any, invoices as any, {} as any, { getManager: () => ({ query: async () => [] }) } as any);
     return { p, billed, dataSource };
   };
 

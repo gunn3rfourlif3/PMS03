@@ -61,8 +61,13 @@ export function prorateFirstMonth(rentAmount: number, startDate: string): Prorat
 export function vatApplies(
   vat: { registered?: unknown } | null | undefined,
   propertyAttributes: Record<string, unknown> | null | undefined,
+  unitAttributes?: Record<string, unknown> | null,
 ): boolean {
-  return vat?.registered === true && propertyAttributes?.commercial === true;
+  // A unit can override its building: shops downstairs, flats upstairs. A unit
+  // that says nothing follows the building.
+  const unit = unitAttributes?.commercial;
+  const commercial = unit === true || unit === false ? unit : propertyAttributes?.commercial === true;
+  return vat?.registered === true && commercial === true;
 }
 
 /**
@@ -133,6 +138,8 @@ export interface ChargeLineInput {
   quantity: number;
   rate: number;       // tax-exclusive, per unit, major units
   vatType: VatType;
+  /** Percentage off quantity × rate, 0–<100, two decimals. */
+  discountPct?: number;
   reading?: LineReading;
 }
 /** @deprecated name kept for callers; same shape. */
@@ -168,6 +175,11 @@ export function checkOnceOffLines(raw: unknown): { error: string } | { lines: Ch
     // Four decimals: utility tariffs are quoted to the hundredth of a cent.
     if (!decimals(rate, 4)) return { error: `Line ${n}: the rate has too many decimals (four at most).` };
     if (round2(quantity * rate) > ONCE_OFF_MAX_AMOUNT) return { error: `Line ${n}: that amount is too large for one line.` };
+    const rawDisc = (r as any)?.discountPct;
+    const discountPct = rawDisc === undefined || rawDisc === null || rawDisc === '' ? 0 : Number(rawDisc);
+    if (!Number.isFinite(discountPct) || discountPct < 0 || discountPct >= 100 || !decimals(discountPct, 2)) {
+      return { error: `Line ${n}: a discount is 0 to 99.99%.` };
+    }
     const rd = (r as any)?.reading;
     let reading: LineReading | undefined;
     if (rd && typeof rd === 'object') {
@@ -192,9 +204,14 @@ export function checkOnceOffLines(raw: unknown): { error: string } | { lines: Ch
         if (v !== null && v !== undefined && (!Number.isFinite(v) || v < 0)) return { error: `Line ${n}: check the meter reading figures.` };
       }
     }
-    lines.push({ ...(itemCode ? { itemCode } : {}), description, quantity, rate: Math.round(rate * 10000) / 10000, vatType, ...(reading ? { reading } : {}) });
+    lines.push({ ...(itemCode ? { itemCode } : {}), description, quantity, rate: Math.round(rate * 10000) / 10000, vatType, ...(discountPct > 0 ? { discountPct } : {}), ...(reading ? { reading } : {}) });
   }
   return { lines };
+}
+
+/** quantity × rate less the discount, to the cent. */
+export function lineNet(quantity: number, rate: number, discountPct = 0): number {
+  return round2(quantity * rate * (1 - (discountPct || 0) / 100));
 }
 
 /**
@@ -214,10 +231,11 @@ export function buildOnceOffInvoice(
     return {
       kind: 'charge',
       description: l.description,
-      amount: round2(l.quantity * l.rate),
+      amount: lineNet(l.quantity, l.rate, l.discountPct),
       quantity: l.quantity,
       rate: Math.round(l.rate * 10000) / 10000,
       vatType,
+      ...(l.discountPct ? { discountPct: l.discountPct } : {}),
       ...(l.itemCode ? { itemCode: l.itemCode } : {}),
       ...(l.reading ? { reading: l.reading } : {}),
       ...(tax && vatType === 'standard' ? { vatable: true } : {}),

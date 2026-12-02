@@ -42,6 +42,10 @@ export interface InvoiceDocument {
   billTo?: BillTo | null;
   /** Registered name and address from Settings → VAT, printed on a tax invoice. */
   legal?: { name?: string; address?: string };
+  /** Already delivered once: this document is a reprint and says "Copy". */
+  copy?: boolean;
+  /** Credit notes against it, for the panel under the totals. */
+  credits?: Array<{ number: string; total: number }>;
 }
 
 function readLegal(raw: unknown): { name?: string; address?: string } {
@@ -64,7 +68,9 @@ export async function loadInvoiceDocument(manager: EntityManager, invoiceId: str
             u.label AS "unitLabel", p.name AS "propertyName",
             tu.name AS "tenantName", tu.email AS "tenantEmail",
             v.name AS "agencyName", v.config->'branding' AS branding, v.config->'banking' AS banking,
-            v.config->'vat' AS vat, i.bill_to AS "billTo"
+            v.config->'vat' AS vat, i.bill_to AS "billTo", i.delivered_at AS "deliveredAt",
+            COALESCE((SELECT json_agg(json_build_object('number', cn.number, 'total', cn.total::float8) ORDER BY cn.created_at)
+                        FROM credit_notes cn WHERE cn.invoice_id = i.id), '[]') AS credits
        FROM invoices i
        JOIN vendors v ON v.id = i.vendor_id
        LEFT JOIN leases l ON l.id = i.lease_id
@@ -101,6 +107,8 @@ export async function loadInvoiceDocument(manager: EntityManager, invoiceId: str
     banking: normaliseBanking(r.banking),
     billTo: readBillTo(r.billTo),
     legal: readLegal(r.vat),
+    copy: !!r.deliveredAt,
+    credits: (typeof r.credits === 'string' ? JSON.parse(r.credits) : r.credits) ?? [],
   };
 }
 
@@ -160,14 +168,15 @@ export function renderInvoiceHtml(d: InvoiceDocument): string {
   const charges = d.lines.filter((l) => l.kind !== 'tax');
   const subtotal = round2(charges.reduce((s, l) => s + Number(l.amount), 0));
   const quote = d.docType === 'quote';
-  const title = quote ? 'Quotation' : tax ? 'Tax invoice' : 'Invoice';
+  const title = (d.copy && !quote ? 'Copy ' : '') + (quote ? 'Quotation' : tax ? (d.copy ? 'tax invoice' : 'Tax invoice') : (d.copy ? 'invoice' : 'Invoice'));
   const sub = quote ? 'Quote' : d.kind === 'monthly' ? `Rent · ${periodLabel(d.period)}` : 'Once-off';
   const pct = /(\d+(?:\.\d+)?)\s*%/.exec(tax?.description ?? '')?.[1] ?? '15';
   const initials = (d.agency.name.match(/\b[A-Za-z0-9]/g) ?? ['•']).slice(0, 2).join('').toUpperCase();
   const where = d.where.unitLabel && d.where.propertyName && d.where.unitLabel.startsWith(d.where.propertyName)
     ? d.where.unitLabel : [d.where.propertyName, d.where.unitLabel].filter(Boolean).join(', ');
-  const paidAmount = round2(Math.max(0, d.total - d.outstanding));
-  const stamp = d.status === 'void' ? 'Void' : d.outstanding <= 0 ? 'Paid' : `Due ${dateLabel(d.dueDate)}`;
+  const credited = round2((d.credits ?? []).reduce((t, c) => t + Number(c.total), 0));
+  const paidAmount = round2(Math.max(0, d.total - d.outstanding - credited));
+  const stamp = d.status === 'void' ? (credited > 0 ? 'Credited' : 'Void') : d.outstanding <= 0 ? 'Paid' : `Due ${dateLabel(d.dueDate)}`;
   const contact = [d.agency.email, d.agency.phone].filter(Boolean).map(esc).join(' · ');
   const bank = d.banking;
 
@@ -183,13 +192,24 @@ export function renderInvoiceHtml(d: InvoiceDocument): string {
     }
   };
   const qtyLabel = (q: number) => (Number.isInteger(q) ? String(q) : String(Number(q.toFixed(3))));
+  // Disc % only when a line has one; Incl. total only on a tax invoice. VAT
+  // per line is shown for reading; the invoice's VAT is the one tax line.
+  const showDisc = charges.some((l) => Number(l.discountPct ?? 0) > 0);
+  const showIncl = !!tax;
+  const rateNum = Number(pct) / 100;
+  const taxed = (l: InvoiceLineItem) => l.vatType === 'standard' || (l.vatType === undefined && !!tax && (l.vatable ?? true));
   const lineRows = charges.map((l) => {
     const label = spellPeriods(String(l.description));
     const qty = Number(l.quantity ?? 1);
     const rate = Number(l.rate ?? l.amount);
+    const incl = round2(Number(l.amount) * (1 + (taxed(l) ? rateNum : 0)));
     return `<tr><td class="d">${l.itemCode ? `<span class="ic">${esc(l.itemCode)}</span>` : ''}<b>${esc(label)}</b></td>`
-      + `<td class="r n">${esc(qtyLabel(qty))}</td><td class="r n">${zar(rate)}</td><td class="r n">${esc(vatLabel(l))}</td>`
-      + `<td class="r">${zar(l.amount)}</td></tr>`;
+      + `<td class="r n">${esc(qtyLabel(qty))}</td><td class="r n">${zar(rate)}</td>`
+      + (showDisc ? `<td class="r n">${Number(l.discountPct ?? 0) > 0 ? `${Number(l.discountPct).toFixed(2)}%` : '—'}</td>` : '')
+      + `<td class="r n">${esc(vatLabel(l))}</td>`
+      + `<td class="r">${zar(l.amount)}</td>`
+      + (showIncl ? `<td class="r">${zar(incl)}</td>` : '')
+      + `</tr>`;
   }).join('');
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -293,7 +313,7 @@ ${quote ? `<div class="due">
   <div><div class="lbl">Pay by</div><div class="v">EFT to ${bank ? esc(bank.accountHolder) : esc(d.agency.name)}</div></div>
 </div>`}
 
-<table><thead><tr><th>Item / Description</th><th class="r n">Qty</th><th class="r n">Rate</th><th class="r n">VAT</th><th class="r">Net amount</th></tr></thead><tbody>${lineRows}</tbody></table>
+<table><thead><tr><th>Item / Description</th><th class="r n">Qty</th><th class="r n">Rate</th>${showDisc ? '<th class="r n">Disc %</th>' : ''}<th class="r n">VAT</th><th class="r">${showIncl ? 'Excl. total' : 'Net amount'}</th>${showIncl ? '<th class="r">Incl. total</th>' : ''}</tr></thead><tbody>${lineRows}</tbody></table>
 <div class="totals">
   <div><span>Subtotal</span><span>${zar(subtotal)}</span></div>
   <div><span>${tax ? esc(tax.description.replace(/\s*@\s*(.+)$/, ' ($1)')) : 'VAT'}</span><span>${zar(tax ? tax.amount : 0)}</span></div>
@@ -310,6 +330,7 @@ ${quote ? `<div class="lower">
 ` : `<div class="lower">
   <div class="box"><h3>Your account</h3>
     <div class="row"><span>This invoice</span><span>${zar(d.total)}</span></div>
+    ${(d.credits ?? []).map((c) => `<div class="row"><span>Credit note ${esc(c.number)}</span><span>${zar(-Number(c.total))}</span></div>`).join('')}
     ${paidAmount > 0 ? `<div class="row"><span>Paid</span><span>${zar(-paidAmount)}</span></div>` : ''}
     <div class="row t"><span>Due on this invoice</span><span>${zar(d.outstanding)}</span></div>
     ${d.otherOwing > 0 ? `<div class="row"><span>Other unpaid invoices</span><span>${zar(d.otherOwing)}</span></div>

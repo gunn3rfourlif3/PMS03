@@ -37,7 +37,7 @@ export class InvoicingSettingsController {
   /** Owner only: turning this on starts charging tenants for utilities. */
   @Put()
   @Roles('vendor_owner')
-  update(@Body() body: Partial<InvoicingSettings>) {
+  update(@Body() body: Partial<InvoicingSettings> & { continueFrom?: number }) {
     return this.settings.updateInvoicing(body);
   }
 }

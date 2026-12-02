@@ -54,6 +54,8 @@ export function invoiceOutstanding(alias = 'i'): string {
            ) alloc
      WHERE pay.status = 'succeeded'
        AND (alloc->>'invoiceId') = ${alias}.id::text
+  ), 0) - COALESCE((
+    SELECT SUM(cn.total) FROM credit_notes cn WHERE cn.invoice_id = ${alias}.id
   ), 0))`;
 }
 

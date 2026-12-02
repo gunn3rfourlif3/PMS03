@@ -119,11 +119,11 @@ export default function PropertiesPage() {
       setUForm({ status: 'vacant' }); await reloadUnits(pid); await load();
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
-  const startEditUnit = (u: any) => { setEditUnit(u.id); setUEdit({ label: u.label, status: u.status, marketRent: u.marketRent, bedrooms: u.bedrooms, bathrooms: u.bathrooms, sizeSqm: u.sizeSqm ?? '' }); };
+  const startEditUnit = (u: any) => { setEditUnit(u.id); setUEdit({ label: u.label, status: u.status, marketRent: u.marketRent, bedrooms: u.bedrooms, bathrooms: u.bathrooms, sizeSqm: u.sizeSqm ?? '', vatUse: u.attributes?.commercial === true ? 'commercial' : u.attributes?.commercial === false ? 'residential' : '' }); };
   const setUE = (k: string, v: string) => setUEdit((e: any) => ({ ...e, [k]: v }));
   const saveUnit = async (id: string, pid: string) => {
     setBusy(true); setErr('');
-    try { await api.updateUnit(id, { label: uEdit.label, status: uEdit.status, marketRent: Number(uEdit.marketRent) || 0, bedrooms: Number(uEdit.bedrooms) || 0, bathrooms: Number(uEdit.bathrooms) || 0, sizeSqm: uEdit.sizeSqm ? Number(uEdit.sizeSqm) : null }); setEditUnit(null); await reloadUnits(pid); await load(); }
+    try { await api.updateUnit(id, { label: uEdit.label, status: uEdit.status, marketRent: Number(uEdit.marketRent) || 0, bedrooms: Number(uEdit.bedrooms) || 0, bathrooms: Number(uEdit.bathrooms) || 0, sizeSqm: uEdit.sizeSqm ? Number(uEdit.sizeSqm) : null, attributes: { commercial: uEdit.vatUse === 'commercial' ? true : uEdit.vatUse === 'residential' ? false : null } } as any); setEditUnit(null); await reloadUnits(pid); await load(); }
     catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
 
@@ -221,12 +221,12 @@ export default function PropertiesPage() {
                         <td className="py-2 pr-3"><input className="input w-24" value={uEdit.label} onChange={(e) => setUE('label', e.target.value)} /></td>
                         <td className="py-2 pr-3"><select className="input w-32" value={uEdit.status} onChange={(e) => setUE('status', e.target.value)}>{USTATUS.map((st) => <option key={st} value={st}>{statusLabel(t, st)}</option>)}</select></td>
                         <td className="py-2 pr-3"><input className="input w-24" value={uEdit.marketRent} onChange={(e) => setUE('marketRent', e.target.value)} /></td>
-                        <td className="py-2 pr-3"><div className="flex gap-1"><input className="input w-14" value={uEdit.bedrooms} onChange={(e) => setUE('bedrooms', e.target.value)} title={t('properties.unit.beds')} /><input className="input w-14" value={uEdit.bathrooms} onChange={(e) => setUE('bathrooms', e.target.value)} title={t('properties.unit.baths')} /><input className="input w-16" value={uEdit.sizeSqm ?? ''} onChange={(e) => setUE('sizeSqm', e.target.value)} placeholder="m²" title={t('properties.unit.size')} /></div></td>
+                        <td className="py-2 pr-3"><div className="flex gap-1"><input className="input w-14" value={uEdit.bedrooms} onChange={(e) => setUE('bedrooms', e.target.value)} title={t('properties.unit.beds')} /><input className="input w-14" value={uEdit.bathrooms} onChange={(e) => setUE('bathrooms', e.target.value)} title={t('properties.unit.baths')} /><input className="input w-16" value={uEdit.sizeSqm ?? ''} onChange={(e) => setUE('sizeSqm', e.target.value)} placeholder="m²" title={t('properties.unit.size')} /><select className="input w-36" value={uEdit.vatUse ?? ''} onChange={(e) => setUE('vatUse', e.target.value)} title={t('properties.unit.vatUse')} aria-label={t('properties.unit.vatUse')}><option value="">{t('properties.unit.vatAsBuilding')}</option><option value="commercial">{t('properties.unit.vatCommercial')}</option><option value="residential">{t('properties.unit.vatResidential')}</option></select></div></td>
                         <td className="py-2"><div className="flex gap-2"><Button onClick={() => saveUnit(u.id, p.id)} loading={busy}>{t('common.save')}</Button><Button variant="ghost" onClick={() => setEditUnit(null)}>{t('common.cancel')}</Button></div></td>
                       </tr>
                     ) : (
                       <tr key={u.id} className="border-t border-line hover:bg-black/[0.02]">
-                        <td className="py-2 pr-3 font-medium">{u.label}</td>
+                        <td className="py-2 pr-3 font-medium">{u.label}{u.attributes?.commercial === true && <span className="chip ml-2">{t('properties.unit.vatCommercial')}</span>}{u.attributes?.commercial === false && <span className="chip chip-muted ml-2">{t('properties.unit.vatResidential')}</span>}</td>
                         <td className="py-2 pr-3"><Badge tone={uTone(u.status)}>{statusLabel(t, u.status)}</Badge></td>
                         <td className="py-2 pr-3">{money(u.marketRent)}</td>
                         <td className="py-2 pr-3 text-muted">{t('properties.unit.bedsBaths', { beds: u.bedrooms, baths: u.bathrooms })}{u.sizeSqm ? ` ${t('properties.unit.sizeSuffix', { size: u.sizeSqm })}` : ''}</td>

@@ -259,6 +259,7 @@ export default function LeasesPage() {
                     <td className="px-5 py-3"><div className="flex gap-2">
                       <Button variant="ghost" onClick={() => startRenew(l)}><CalendarClock size={15} /> {t('leases.renew')}</Button>
                       <Button variant="ghost" onClick={() => setBillFor(l.id)} title={t('billTo.title')}><Building2 size={15} /> {t('billTo.short')}</Button>
+                      <a href={`/leases/statement/${l.id}`}><Button variant="ghost"><FileText size={15} /> {t('statement.short')}</Button></a>
                     </div></td>
                   </tr>
                   {editing === l.id && (

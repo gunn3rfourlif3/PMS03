@@ -22,6 +22,8 @@ import { NotificationPreference } from './notification-preference.entity';
 import { NotifyInput } from './notifications.service';
 import { loadInvoiceDocument, loadQuoteDocument, renderInvoiceHtml } from '@modules/billing/invoice-document';
 import { loadReceiptDocument, renderReceiptHtml } from '@modules/billing/receipt-document';
+import { loadCreditNoteDocument, renderCreditNoteHtml } from '@modules/billing/credit-note-document';
+import { loadStatement, renderStatementHtml } from '@modules/billing/lease-statement';
 import { htmlToPdf } from '@common/pdf/html-to-pdf';
 
 /**
@@ -126,6 +128,16 @@ export class NotificationsProcessor extends WorkerHost {
     const quoteId = typeof input.payload?.quoteId === 'string' ? input.payload.quoteId : '';
     const receiptId = typeof input.payload?.receiptId === 'string' ? input.payload.receiptId : '';
     if (receiptId) return this.receiptPdf(job, receiptId);
+    const creditNoteId = typeof input.payload?.creditNoteId === 'string' ? input.payload.creditNoteId : '';
+    if (creditNoteId) return this.creditNotePdf(job, creditNoteId);
+    const st = input.payload?.statement as { leaseId?: string; from?: string; to?: string } | undefined;
+    if (st?.leaseId && st.from && st.to) {
+      const doc = await loadStatement(this.tenant.getManager(), st.leaseId, st.from, st.to);
+      if (!doc) return undefined;
+      try {
+        return [{ filename: `statement-${st.to}.pdf`, content: await htmlToPdf(renderStatementHtml(doc)), contentType: 'application/pdf' }];
+      } catch (e: any) { this.logger.error(`Statement PDF failed: ${e?.message ?? e}`); return undefined; }
+    }
     if (!invoiceId && !quoteId) return undefined;
     const doc = invoiceId
       ? await loadInvoiceDocument(this.tenant.getManager(), invoiceId)
@@ -136,11 +148,29 @@ export class NotificationsProcessor extends WorkerHost {
       this.logger.warn(`Document ${invoiceId || quoteId} not found; emailing without the PDF`);
       return undefined;
     }
+    // The first email of an invoice is the original; resends are copies.
+    if (invoiceId && input.payload?.original === true) doc.copy = false;
     try {
       const content = await htmlToPdf(renderInvoiceHtml(doc));
       return [{ filename: `${doc.number || (quoteId ? 'quote' : 'invoice')}.pdf`, content, contentType: 'application/pdf' }];
     } catch (e: any) {
       this.logger.error(`PDF failed for ${invoiceId || quoteId}: ${e?.message ?? e}`);
+      return undefined;
+    }
+  }
+
+  private async creditNotePdf(job: Job, id: string): Promise<Array<{ filename: string; content: Buffer; contentType: string }> | undefined> {
+    const doc = await loadCreditNoteDocument(this.tenant.getManager(), id);
+    if (!doc) {
+      const last = job.attemptsMade + 1 >= (job.opts?.attempts ?? 1);
+      if (!last) throw new Error(`Credit note ${id} not visible yet; retrying for its PDF`);
+      return undefined;
+    }
+    doc.copy = false;
+    try {
+      return [{ filename: `${doc.number}.pdf`, content: await htmlToPdf(renderCreditNoteHtml(doc)), contentType: 'application/pdf' }];
+    } catch (e: any) {
+      this.logger.error(`PDF failed for credit note ${id}: ${e?.message ?? e}`);
       return undefined;
     }
   }

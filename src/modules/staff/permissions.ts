@@ -43,6 +43,7 @@ export const AREA_BY_ROUTE: Record<string, Area> = {
   invoices: 'billing',
   quotes: 'billing',
   receipts: 'billing',
+  'credit-notes': 'billing',
   'invoice-items': 'billing',
   'reporting/income': 'reports',
   'reporting/tenant-arrears': 'reports',

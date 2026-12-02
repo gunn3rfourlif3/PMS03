@@ -16,6 +16,8 @@ import { QuotesController } from './quotes.controller';
 import { QuotesService } from './quotes.service';
 import { ReceiptsController } from './receipts.controller';
 import { ReceiptsService } from './receipts.service';
+import { CreditNotesController } from './credit-notes.controller';
+import { CreditNotesService } from './credit-notes.service';
 import { InvoiceItemsController } from './items.controller';
 import { BillingProcessor } from './billing.processor';
 import { BillingScheduler } from './billing.scheduler';
@@ -39,7 +41,7 @@ import { QUEUE_BILLING } from '@common/queue/queue.constants';
     SubscriptionsModule,
     UtilitiesModule,
   ],
-  controllers: [BillingController, PaymentController, DepositController, VatSettingsController, InvoicingSettingsController, BankingSettingsController, InvoicesController, QuotesController, InvoiceItemsController, ReceiptsController],
+  controllers: [BillingController, PaymentController, DepositController, VatSettingsController, InvoicingSettingsController, BankingSettingsController, InvoicesController, QuotesController, InvoiceItemsController, ReceiptsController, CreditNotesController],
   providers: [
     BillingService,
     InvoiceService,
@@ -51,6 +53,7 @@ import { QUEUE_BILLING } from '@common/queue/queue.constants';
     VatSettingsService,
     QuotesService,
     ReceiptsService,
+    CreditNotesService,
   ],
   exports: [InvoiceService, PaymentService, DepositService],
 })

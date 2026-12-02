@@ -26,8 +26,24 @@ export function saYear(at: Date = new Date()): number {
   return new Date(at.getTime() + 2 * 3600 * 1000).getUTCFullYear();
 }
 
+/** `INV0000213`: one sequence for the agency's life, as many accounting packages number. */
+export function formatContinuousNumber(prefix: string, seq: number): string {
+  return `${prefix}${String(seq).padStart(7, '0')}`;
+}
+
 export async function nextInvoiceNumber(manager: EntityManager, vendorId: string, at: Date = new Date()): Promise<string> {
   const prefix = await invoicePrefix(manager, vendorId);
+  const [f] = await manager.query(`SELECT config->'invoicing'->>'numberFormat' AS format FROM vendors WHERE id = $1`, [vendorId]);
+  if (f?.format === 'continuous') {
+    // Year 0 holds the never-restarting counter (set by Settings → "next number").
+    const [row] = await manager.query(
+      `INSERT INTO invoice_counters (vendor_id, year, last) VALUES ($1, 0, 1)
+       ON CONFLICT (vendor_id, year) DO UPDATE SET last = invoice_counters.last + 1, updated_at = now()
+       RETURNING last`,
+      [vendorId],
+    );
+    return formatContinuousNumber(prefix, Number(row.last));
+  }
   const year = saYear(at);
   const [row] = await manager.query(
     `INSERT INTO invoice_counters (vendor_id, year, last) VALUES ($1, $2, 1)
@@ -87,4 +103,17 @@ export async function nextReceiptNumber(manager: EntityManager, vendorId: string
     [vendorId, year],
   );
   return `${prefix}-R-${year}-${String(row.last).padStart(6, '0')}`;
+}
+
+/** Next credit note number, `<PREFIX>-CN-<YEAR>-<000001>`; gapless like the others. */
+export async function nextCreditNoteNumber(manager: EntityManager, vendorId: string, at: Date = new Date()): Promise<string> {
+  const prefix = await invoicePrefix(manager, vendorId);
+  const year = saYear(at);
+  const [row] = await manager.query(
+    `INSERT INTO credit_note_counters (vendor_id, year, last) VALUES ($1, $2, 1)
+     ON CONFLICT (vendor_id, year) DO UPDATE SET last = credit_note_counters.last + 1, updated_at = now()
+     RETURNING last`,
+    [vendorId, year],
+  );
+  return `${prefix}-CN-${year}-${String(row.last).padStart(6, '0')}`;
 }

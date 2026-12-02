@@ -10,6 +10,9 @@ import { InvoiceService, CreateOnceOffInput } from './invoice.service';
 import { loadInvoiceDocument, renderInvoiceHtml } from './invoice-document';
 import { UtilitiesService } from '@modules/utilities/utilities.service';
 import { normaliseBillTo, readBillTo } from './bill-to';
+import { CreditNotesService } from './credit-notes.service';
+import { loadStatement, renderStatementHtml } from './lease-statement';
+import { NotificationsService } from '@modules/notifications/notifications.service';
 
 /**
  * The agency's tenant invoices: the list, a once-off invoice, the document
@@ -24,7 +27,19 @@ export class InvoicesController {
     private readonly invoices: InvoiceService,
     private readonly tenant: TenantContextService,
     private readonly utilities: UtilitiesService,
+    private readonly creditNotes: CreditNotesService,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  /** Default period: the last three months to today (SA dates). */
+  private statementRange(from?: string, to?: string): { from: string; to: string } {
+    const today = new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);
+    const d = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : '');
+    const t = d(to) || today;
+    const f = d(from) || (() => { const x = new Date(`${t}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() - 3); x.setUTCDate(1); return x.toISOString().slice(0, 10); })();
+    if (f > t) throw new BadRequestException('"From" must be on or before "to".');
+    return { from: f, to: t };
+  }
 
   @Get()
   async list(
@@ -89,7 +104,7 @@ export class InvoicesController {
   async leaseBilling(@Param('leaseId', ParseUUIDPipe) leaseId: string) {
     const [l] = await this.tenant.getManager().query(
       `SELECT l.id, l.bill_to AS "billTo", tu.name AS "tenantName", u.label AS "unitLabel", p.name AS "propertyName",
-              (p.attributes->>'commercial')::boolean IS TRUE AS commercial
+              COALESCE((u.attributes->>'commercial')::boolean, (p.attributes->>'commercial')::boolean, false) AS commercial
          FROM leases l
          JOIN units u ON u.id = l.unit_id
          JOIN properties p ON p.id = u.property_id
@@ -126,12 +141,57 @@ export class InvoicesController {
          JOIN properties p ON p.id = u.property_id
          LEFT JOIN users tu ON tu.id = l.tenant_id
         WHERE l.deleted_at IS NULL AND l.status = 'active'
-          AND (p.attributes->>'commercial')::boolean IS TRUE
+          AND COALESCE((u.attributes->>'commercial')::boolean, (p.attributes->>'commercial')::boolean, false)
           AND COALESCE(l.bill_to->>'address', '') = ''
           AND EXISTS (SELECT 1 FROM vendors v WHERE v.id = l.vendor_id AND (v.config->'vat'->>'registered')::boolean IS TRUE)
         ORDER BY u.label
         LIMIT 200`,
     );
+  }
+
+  /** A tenant's account statement for one lease (lease-statement.ts). */
+  @Get('lease-statement/:leaseId')
+  async statement(@Param('leaseId', ParseUUIDPipe) leaseId: string, @Query('from') from?: string, @Query('to') to?: string) {
+    const r = this.statementRange(from, to);
+    const doc = await loadStatement(this.tenant.getManager(), leaseId, r.from, r.to);
+    if (!doc) throw new NotFoundException('Lease not found');
+    return doc;
+  }
+
+  @Get('lease-statement/:leaseId/html')
+  async statementHtml(@Param('leaseId', ParseUUIDPipe) leaseId: string, @Query('from') from: string, @Query('to') to: string, @Res() res: Response) {
+    const r = this.statementRange(from, to);
+    const doc = await loadStatement(this.tenant.getManager(), leaseId, r.from, r.to);
+    if (!doc) throw new NotFoundException('Lease not found');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(renderStatementHtml(doc));
+  }
+
+  @Get('lease-statement/:leaseId/pdf')
+  async statementPdf(@Param('leaseId', ParseUUIDPipe) leaseId: string, @Query('from') from: string, @Query('to') to: string, @Res() res: Response) {
+    const r = this.statementRange(from, to);
+    const doc = await loadStatement(this.tenant.getManager(), leaseId, r.from, r.to);
+    if (!doc) throw new NotFoundException('Lease not found');
+    const pdf = await htmlToPdf(renderStatementHtml(doc));
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="statement-${r.to}.pdf"`);
+    res.send(pdf);
+  }
+
+  @Post('lease-statement/:leaseId/email')
+  async statementEmail(@Param('leaseId', ParseUUIDPipe) leaseId: string, @Body() body: { from?: string; to?: string }) {
+    const r = this.statementRange(body?.from, body?.to);
+    const [l] = await this.tenant.getManager().query(
+      `SELECT l.tenant_id AS "tenantId", tu.email FROM leases l LEFT JOIN users tu ON tu.id = l.tenant_id WHERE l.id = $1`, [leaseId],
+    );
+    if (!l) throw new NotFoundException('Lease not found');
+    if (!l.tenantId || !l.email) return { emailed: false };
+    const doc = await loadStatement(this.tenant.getManager(), leaseId, r.from, r.to);
+    await this.notifications.enqueue({
+      vendorId: this.tenant.vendorId ?? '', userId: l.tenantId, template: 'STATEMENT', channels: ['email'],
+      payload: { from: r.from, to: r.to, closing: Number(doc?.closing ?? 0).toFixed(2), currency: 'ZAR', statement: { leaseId, from: r.from, to: r.to } },
+    });
+    return { emailed: true };
   }
 
   @Get('lease-options')
@@ -224,10 +284,30 @@ export class InvoicesController {
     res.send(renderInvoiceHtml(doc));
   }
 
+  /**
+   * Staff are about to print or hand it over. The first time, the document is
+   * the original; after that every copy says "Copy" (the view refetches).
+   */
+  @Post(':id/delivered')
+  async delivered(@Param('id', ParseUUIDPipe) id: string) {
+    return { original: await this.invoices.markDelivered(id) };
+  }
+
+  @Get(':id/credit-notes')
+  creditNotesFor(@Param('id', ParseUUIDPipe) id: string) { return this.creditNotes.listForInvoice(id); }
+
+  /** Reduce or cancel an issued invoice. The only way to; invoices are never edited. */
+  @Post(':id/credit-notes')
+  credit(@Param('id', ParseUUIDPipe) id: string, @Body() body: { amount?: number; reason?: string; email?: boolean }) {
+    return this.creditNotes.create(id, body ?? {});
+  }
+
   @Get(':id/pdf')
   async pdf(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    const original = await this.invoices.markDelivered(id);
     const doc = await loadInvoiceDocument(this.tenant.getManager(), id);
     if (!doc) throw new NotFoundException('Invoice not found');
+    if (original) doc.copy = false;
     const pdf = await htmlToPdf(renderInvoiceHtml(doc));
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${(doc.number || 'invoice').replace(/[^A-Za-z0-9-]/g, '')}.pdf"`);

@@ -300,13 +300,14 @@ export class ReportingService {
        SELECT i.id, i.number, i.kind, i.period, i.due_date::text AS "dueDate", i.lease_id AS "leaseId",
               COALESCE(i.tenant_id, l.tenant_id) AS "tenantId",
               (i.line_items->0->>'description') AS "firstLine",
-              (i.total - COALESCE(alloc.amt, 0))::float8 AS outstanding
+              (i.total - COALESCE(alloc.amt, 0) - COALESCE(cn.amt, 0))::float8 AS outstanding
          FROM invoices i
          LEFT JOIN alloc ON alloc.invoice_id = i.id
+         LEFT JOIN (SELECT invoice_id, SUM(total) AS amt FROM credit_notes WHERE created_at < $1 GROUP BY 1) cn ON cn.invoice_id = i.id
          LEFT JOIN leases l ON l.id = i.lease_id
         WHERE i.status <> 'void'
           AND LEAST(i.created_at, i.due_date::timestamptz) < $1
-          AND i.total - COALESCE(alloc.amt, 0) > 0.004`,
+          AND i.total - COALESCE(alloc.amt, 0) - COALESCE(cn.amt, 0) > 0.004`,
       [end],
     );
 
