@@ -38,23 +38,22 @@ enough to finish.
 
 ## Queue
 
-- [ ] **The Rental Housing Tribunal** — what it can actually order, what it
-      cannot, and why it is usually faster than court
-- [ ] **Eviction and the PIE Act** — the realistic timeline, and the common
-      procedural mistakes that restart it
-- [ ] **Handover inspections that hold up** — the two joint inspections, what to
-      photograph, and how to write a finding that survives a deposit dispute
-- [ ] **Municipal accounts and who pays** — recovering utilities without falling
-      foul of the Act, and what to do about an account in arrears at handover
-- [ ] **Debit order, DebiCheck or EFT** — how rent collection methods actually
-      compare for a small agency, including what the bureau vetting involves
-- [ ] **Month-end for a letting agency** — the close that makes the audit an
-      export rather than an excavation
 - [ ] **Owner statements a landlord understands** — what to show, what to leave
       out, and why a confusing statement generates more calls than arrears do
 
 ## Written
 
+- [x] Month-end for a letting agency: the close that makes the audit an export —
+      2026-11-25
+- [x] Debit order, DebiCheck or EFT: how rent collection methods actually compare
+      for a small agency, including what the bureau vetting involves — 2026-11-18
+- [x] Municipal accounts and who pays: recovering utilities without breaching the
+      Act — 2026-11-11
+- [x] Handover inspections that hold up: the two joint inspections, and the
+      finding that survives a dispute — 2026-11-04
+- [x] Eviction under the PIE Act: the realistic timeline, and the mistakes that
+      restart it — 2026-10-28
+- [x] The Rental Housing Tribunal: what it can order, and what it cannot — 2026-10-21
 - [x] Tenant screening within the law — 2026-10-14
 - [x] POPIA for letting agents — 2026-10-07
 - [x] Lease escalation clauses that survive a dispute — 2026-09-17

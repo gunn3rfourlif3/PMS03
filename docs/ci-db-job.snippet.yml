@@ -1,0 +1,55 @@
+  # Tenant isolation is enforced in Postgres, so proving it needs a Postgres.
+  # Without this job every DB-backed spec skips on each run — global-setup.js
+  # sets DB_AVAILABLE=0 when it cannot reach a server — which means the one
+  # non-negotiable in CLAUDE.md was the thing CI never checked. Kept as its own
+  # job so the fast feedback above stays fast.
+  db:
+    name: Database (tenant isolation + DB-backed specs)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: pms
+          POSTGRES_PASSWORD: pms
+          POSTGRES_DB: pms
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U pms"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # The service is on the default port here; the dev stack uses 5433.
+      DATABASE_URL: postgres://pms:pms@localhost:5432/pms
+      APP_DATABASE_URL: postgres://pms_app:pms_app@localhost:5432/pms
+      # Explicit throwaway key, so the run does not lean on the insecure
+      # development fallback in pii-crypto.ts without saying so.
+      PII_ENCRYPTION_KEY: ci-only-not-a-real-key
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+
+      # Before the migrations, not after: the grants inside them are guarded on
+      # `IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pms_app')` and skip
+      # silently when the role is missing, which is exactly the failure this job
+      # exists to catch.
+      - name: Create the unprivileged application role
+        run: |
+          PGPASSWORD=pms psql -h localhost -U pms -d pms \
+            -v ON_ERROR_STOP=1 -f scripts/setup-app-role.sql
+
+      - name: Migrate
+        run: npm run migration:run
+
+      # In band: these share one database, and the suites write.
+      - name: DB-backed specs
+        run: |
+          npx jest --ci --runInBand \
+            test/rls-tenant-isolation.spec.ts \
+            test/partner-accrual.spec.ts \
+            test/partner-attribution.spec.ts

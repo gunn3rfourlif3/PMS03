@@ -22,7 +22,7 @@ no paying customers yet.
 ## Layout
 
 ```
-src/                NestJS 11 API — 27 modules under src/modules
+src/                NestJS 11 API — 36 modules under src/modules
   providers/        swappable integrations: payment, notification, kyc,
                     esign, storage, document-ai, policy
   common/database/  TypeORM data source + migrations (RLS lives here)
