@@ -3,6 +3,7 @@
 // runnable on any OS.
 jest.mock('sharp', () => ({ __esModule: true, default: jest.fn() }));
 
+import { createHash } from 'node:crypto';
 import { PartnerApplicationsService } from '@modules/partner-applications/partner-applications.service';
 
 /**
@@ -100,7 +101,7 @@ describe('PartnerApplicationsService — two-stage application', () => {
     const app: any = {
       id: 'a1', status: 'started', contactEmail: 'v@x.com',
       sensitive: { dob: '1990-01-01' }, banking: { bankName: 'FNB' }, documents: [],
-      uploadTokenHash: require('node:crypto').createHash('sha256').update(token).digest('hex'),
+      uploadTokenHash: createHash('sha256').update(token).digest('hex'),
       uploadTokenExpires: new Date(Date.now() + 60_000),
     };
     const { svc } = makeSvc(app);
@@ -126,7 +127,7 @@ describe('PartnerApplicationsService — two-stage application', () => {
     const token = 'tok';
     const app: any = {
       id: 'a1', status: 'started',
-      uploadTokenHash: require('node:crypto').createHash('sha256').update(token).digest('hex'),
+      uploadTokenHash: createHash('sha256').update(token).digest('hex'),
       uploadTokenExpires: new Date(Date.now() - 1000),
     };
     const { svc } = makeSvc(app);

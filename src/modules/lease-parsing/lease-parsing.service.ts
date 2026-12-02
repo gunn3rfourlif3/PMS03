@@ -67,6 +67,7 @@ export class LeaseParsingService {
 async function extractPdfText(file: UploadedFileLike): Promise<string> {
   if (file.mimetype !== 'application/pdf') return '';
   // Required lazily so pdf-parse never runs its debug self-test at import time.
+  // eslint-disable-next-line @typescript-eslint/no-var-requires -- deliberate, see above
   const pdfParse = require('pdf-parse');
   const data = await pdfParse(file.buffer);
   return data?.text ?? '';

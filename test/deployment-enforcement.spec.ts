@@ -51,7 +51,7 @@ describe('which roles a mode serves', () => {
 });
 
 describe('the capability guard', () => {
-  const ctx = (cap?: string) => ({
+  const ctx = (_cap?: string) => ({
     getHandler: () => 'h',
     getClass: () => 'c',
   }) as any;

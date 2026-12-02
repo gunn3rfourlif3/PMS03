@@ -12,7 +12,7 @@ export function buildStorageKey(
   version: number,
   filename: string,
 ): string {
-  const safe = filename.replace(/[^\w.\-]+/g, '_');
+  const safe = filename.replace(/[^\w.-]+/g, '_');
   return `${vendorId}/${ownerType}/${ownerId}/${type}/v${version}-${safe}`;
 }
 

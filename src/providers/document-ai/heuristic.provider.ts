@@ -16,12 +16,12 @@ export class HeuristicDocumentAiProvider implements DocumentAiProvider {
     const dateNear = (re: RegExp) => t.match(re)?.[1];
 
     const e: LeaseExtraction = {
-      tenantName: t.match(/(?:tenant|lessee|occupant)\s*[:\-]?\s*([A-Z][a-zA-Z'’.-]+(?:\s+[A-Z][a-zA-Z'’.-]+){0,3})/)?.[1]?.trim(),
+      tenantName: t.match(/(?:tenant|lessee|occupant)\s*[:-]?\s*([A-Z][a-zA-Z'’.-]+(?:\s+[A-Z][a-zA-Z'’.-]+){0,3})/)?.[1]?.trim(),
       tenantEmail: t.match(/[\w.+-]+@[\w-]+\.[\w.-]+/)?.[0],
       tenantPhone: t.match(/(?:\+27|0)\s?\d{2}\s?\d{3}\s?\d{4}/)?.[0]?.replace(/\s+/g, ''),
       tenantIdNumber: t.match(/\b(\d{13})\b/)?.[1],
-      startDate: dateNear(/(?:commenc\w*|start\w*|from|effective)[^\n]{0,40}?(\d{4}-\d{2}-\d{2}|\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4})/i),
-      endDate: dateNear(/(?:end\w*|until|expir\w*|terminat\w*|to)[^\n]{0,40}?(\d{4}-\d{2}-\d{2}|\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4})/i),
+      startDate: dateNear(/(?:commenc\w*|start\w*|from|effective)[^\n]{0,40}?(\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})/i),
+      endDate: dateNear(/(?:end\w*|until|expir\w*|terminat\w*|to)[^\n]{0,40}?(\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})/i),
       monthlyRent: Number(amount(/(?:monthly\s+rent|rent(?:al)?)[^\n]{0,40}?R\s?([\d\s,]+(?:\.\d{2})?)/i)) || undefined,
       deposit: Number(amount(/deposit[^\n]{0,40}?R\s?([\d\s,]+(?:\.\d{2})?)/i)) || undefined,
       currency: 'ZAR',

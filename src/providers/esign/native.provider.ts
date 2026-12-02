@@ -13,7 +13,7 @@ export class NativeEsignProvider implements EsignProvider {
   readonly name = 'native';
   private readonly base = process.env.ESIGN_BASE ?? 'http://localhost:3000/sign';
 
-  async createSignatureRequest(input: SignatureRequestInput): Promise<SignatureRequestResult> {
+  async createSignatureRequest(_input: SignatureRequestInput): Promise<SignatureRequestResult> {
     const providerRef = `sig_${randomUUID()}`;
     return { providerRef, signUrl: `${this.base}/${providerRef}` };
   }
