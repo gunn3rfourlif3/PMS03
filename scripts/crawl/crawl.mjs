@@ -34,6 +34,7 @@
  */
 
 import { chromium } from 'playwright';
+import { signIn as signInVia, signedInContext } from './lib.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -68,44 +69,7 @@ const pagesSeen = [];
 const add = (f) => findings.push(f);
 
 // ---------------------------------------------------------------- sign-in
-async function readCodeFromMailpit(email, since) {
-  const q = encodeURIComponent(`to:${email} subject:"Your sign-in code"`);
-  for (let i = 0; i < 30; i += 1) {
-    try {
-      const list = await (await fetch(`${MAILPIT}/api/v1/search?query=${q}&limit=5`)).json();
-      const fresh = (list.messages || []).find((m) => Date.parse(m.Created) >= since - 2000);
-      if (fresh) {
-        const msg = await (await fetch(`${MAILPIT}/api/v1/message/${fresh.ID}`)).json();
-        const m = /code is (\d{4,8})/.exec(msg.Text || '') || /(\d{6})/.exec(msg.Text || '');
-        if (m) return m[1];
-      }
-    } catch {
-      /* Mailpit not up yet: keep polling */
-    }
-    await sleep(500);
-  }
-  throw new Error(`no sign-in code for ${email} in Mailpit (${MAILPIT}) after 15s`);
-}
-
-async function signIn(email) {
-  const since = Date.now();
-  const req = await fetch(`${API}/auth/otp/request`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ destination: email }),
-  });
-  if (!req.ok) throw new Error(`otp/request ${req.status}: ${(await req.text()).slice(0, 200)}`);
-  const code = process.env.OTP?.trim() || (await readCodeFromMailpit(email, since));
-  const ver = await fetch(`${API}/auth/otp/verify`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ destination: email, code }),
-  });
-  if (!ver.ok) throw new Error(`otp/verify ${ver.status}: ${(await ver.text()).slice(0, 200)}`);
-  const { accessToken } = await ver.json();
-  if (!accessToken) throw new Error('otp/verify returned no accessToken');
-  return accessToken;
-}
+const signIn = (email) => signInVia({ api: API, mailpit: MAILPIT }, email);
 
 // ---------------------------------------------------------------- crawl helpers
 /** One URL per page TYPE: /leases/3f9a… and /leases/77c1… are the same screen. */
@@ -215,21 +179,7 @@ async function crawlVariant(browser, account, token, locale, vpName, firstVisit)
   const [w, h] = CFG.viewports[vpName];
   const variant = `${account.label} · ${locale} · ${vpName}`;
   const vslug = `${account.label}-${locale}-${vpName}`.replace(/[^\w-]/g, '_');
-  const origin = new URL(BASE).origin;
-  const context = await browser.newContext({ viewport: { width: w, height: h } });
-  await context.addInitScript(
-    ([tok, loc, org]) => {
-      if (location.origin !== org) return;
-      try {
-        if (!localStorage.getItem('__crawl_init')) {
-          localStorage.setItem('pms_admin_token', tok);
-          localStorage.setItem('pms.locale', loc);
-          localStorage.setItem('__crawl_init', '1');
-        }
-      } catch { /* storage refused: the page will show the login, which is reported */ }
-    },
-    [token, locale, origin],
-  );
+  const context = await signedInContext(browser, { base: BASE, token, locale, viewport: { width: w, height: h } });
   const page = await context.newPage();
 
   const events = [];

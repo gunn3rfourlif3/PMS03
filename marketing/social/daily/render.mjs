@@ -5,7 +5,9 @@
  *   node render.mjs --day 7    # a specific day, without touching state
  *   node render.mjs --all      # every day, for a proof sheet
  *
- * Outputs out/locare-daily-NN-<id>.png and the matching .md post copy.
+ * Outputs out/lapN/locare-daily-NN-<id>.png and the matching .md post copy,
+ * where N is the pass through the calendar — so a second lap never overwrites
+ * the first.
  *
  * The calendar is the content; this file is only the typography. Everything a
  * post says lives in calendar.json, so changing a claim never means touching
@@ -275,22 +277,31 @@ const argv = process.argv.slice(2);
 const dayArg = argv.includes('--day') ? Number(argv[argv.indexOf('--day') + 1]) : null;
 const all = argv.includes('--all');
 
+let last = 0, lap = 1;
+if (existsSync(STATE)) {
+  try { const s = JSON.parse(readFileSync(STATE, 'utf8')); last = s.lastDay ?? 0; lap = s.lap ?? 1; } catch {}
+}
+
 let entries;
 if (all) entries = calendar;
 else if (dayArg) entries = [calendar.find((e) => e.day === dayArg)].filter(Boolean);
 else {
-  let last = 0;
-  if (existsSync(STATE)) { try { last = JSON.parse(readFileSync(STATE, 'utf8')).lastDay ?? 0; } catch {} }
   // Wrap rather than stop: a month of posts running out on day 31 would fail
   // silently at 20:00 with nobody watching. Re-running the set is the safer
   // failure, and the log says which pass it is.
   const next = (last % calendar.length) + 1;
+  // lastDay is the calendar day (1..30), so it can never count laps on its own.
+  // Carry the lap in state and advance it the moment the calendar wraps.
+  if (next === 1 && last !== 0) lap += 1;
   entries = [calendar.find((e) => e.day === next)];
-  console.log(`cycle ${Math.floor(last / calendar.length) + 1}, day ${next} of ${calendar.length}`);
+  console.log(`lap ${lap}, day ${next} of ${calendar.length}`);
 }
 if (!entries.length || !entries[0]) throw new Error('no calendar entry matched');
 
-mkdirSync(OUT, { recursive: true });
+// Output is per lap. The filename carries only the day number, so without this
+// every pass through the calendar overwrote the one before it.
+const OUT_LAP = join(OUT, `lap${lap}`);
+mkdirSync(OUT_LAP, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome',
   args: ['--no-sandbox', '--font-render-hinting=none'],
@@ -299,7 +310,7 @@ const pg = await browser.newPage({ viewport: { width: W, height: H }, deviceScal
 
 for (const entry of entries) {
   const n = String(entry.day).padStart(2, '0');
-  const html = join(OUT, `.day-${n}.html`);
+  const html = join(OUT_LAP, `.day-${n}.html`);
   writeFileSync(html, page(entry));
   await pg.goto(`file://${html}`, { waitUntil: 'load' });
   await pg.evaluate(() => document.fonts.ready);
@@ -310,12 +321,12 @@ for (const entry of entries) {
   const over = await pg.evaluate(() => document.querySelector('.stage').scrollHeight - 1350);
   if (over > 1) throw new Error(`day ${n} (${entry.id}) overflows by ${over}px — shorten the body or a device row`);
 
-  const png = join(OUT, `locare-daily-${n}-${entry.id}.png`);
+  const png = join(OUT_LAP, `locare-daily-${n}-${entry.id}.png`);
   await pg.screenshot({ path: png, clip: { x: 0, y: 0, width: W, height: H } });
-  writeFileSync(join(OUT, `locare-daily-${n}-${entry.id}.md`), postCopy(entry));
+  writeFileSync(join(OUT_LAP, `locare-daily-${n}-${entry.id}.md`), postCopy(entry));
   console.log('wrote', png);
 
-  if (!all && !dayArg) writeFileSync(STATE, JSON.stringify({ lastDay: entry.day, at: new Date().toISOString() }, null, 2));
+  if (!all && !dayArg) writeFileSync(STATE, JSON.stringify({ lastDay: entry.day, lap, at: new Date().toISOString() }, null, 2));
 }
 
 await browser.close();

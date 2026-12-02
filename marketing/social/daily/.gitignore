@@ -1,5 +1,5 @@
-out/*.png
-out/.day-*.html
+out/**/*.png
+out/**/.day-*.html
 .transfer.tgz
 
 # The run cursor, not source. It is rewritten every evening, so tracking it

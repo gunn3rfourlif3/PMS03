@@ -9,8 +9,11 @@ node render.mjs --day 7    # one specific day, leaves state alone
 node render.mjs --all      # the whole set, as a proof sheet
 ```
 
-Outputs land in `out/` as `locare-daily-NN-<id>.png` and a matching `.md` with
-the post copy, the hashtags, and the line of the product each claim rests on.
+Outputs land in `out/lapN/` as `locare-daily-NN-<id>.png` and a matching `.md`
+with the post copy, the hashtags, and the line of the product each claim rests
+on. `N` is the pass through the calendar: the filename carries only the day
+number, so without the per-lap folder a second lap would overwrite the first.
+The lap is carried in `state.json` and advances when the calendar wraps.
 
 ## How it is split
 
@@ -67,7 +70,7 @@ know: `render.mjs` reads a missing file as day 0, so a fresh clone starts the
 calendar from day 1 again. If you move the pipeline to another machine, copy
 `state.json` across by hand, or pass `--day N` once to resume.
 
-## Why `out/*.png` is not committed
+## Why `out/**/*.png` is not committed
 
 The images are fully reproducible from `calendar.json` + `render.mjs`, and a
 1.5MB PNG a day is half a gigabyte of git history a year. The `.md` files are
